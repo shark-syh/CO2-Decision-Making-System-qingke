@@ -2,15 +2,15 @@
 
 const COLORS = {
   green: "#30d158",
-  greenSoft: "rgba(48, 209, 88, 0.22)",
+  greenSoft: "rgba(48, 209, 88, 0.12)",
   amber: "#ffd60a",
-  amberSoft: "rgba(255, 214, 10, 0.2)",
+  amberSoft: "rgba(255, 214, 10, 0.12)",
   red: "#ff453a",
-  redSoft: "rgba(255, 69, 58, 0.2)",
+  redSoft: "rgba(255, 69, 58, 0.12)",
   blue: "#0a84ff",
-  blueSoft: "rgba(10, 132, 255, 0.2)",
-  grid: "rgba(255, 255, 255, 0.06)",
-  axis: "#6b7280",
+  blueSoft: "rgba(10, 132, 255, 0.12)",
+  grid: "rgba(255, 255, 255, 0.045)",
+  axis: "#6e6e73",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -78,12 +78,12 @@ const levelOf = (co2) => {
 const LEVEL_TEXT = { ok: "正常", warn: "提醒", alert: "告警" };
 
 const STATE_PILL = {
-  LIVE: ["LIVE", "ok"],
-  WAITING: ["WAIT", "idle"],
-  STALE: ["STALE", "warn"],
-  OFFLINE: ["OFFLINE", "alert"],
-  ERROR: ["ERROR", "alert"],
-  NO_SOURCE: ["IDLE", "idle"],
+  LIVE: ["实时", "ok"],
+  WAITING: ["等待", "idle"],
+  STALE: ["延迟", "warn"],
+  OFFLINE: ["离线", "alert"],
+  ERROR: ["异常", "alert"],
+  NO_SOURCE: ["待机", "idle"],
 };
 
 function pulse(node) {
@@ -237,7 +237,7 @@ class Chart {
     // 网格与 Y 轴刻度
     const step = niceStep(yMax - yMin, 4);
     const firstTick = Math.ceil(yMin / step) * step;
-    ctx.font = '11px "Cascadia Mono", Consolas, monospace';
+    ctx.font = '11px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     ctx.textBaseline = "middle";
     for (let tick = firstTick; tick <= yMax + 1e-9; tick += step) {
       const y = Math.round(yOf(tick)) + 0.5;
@@ -256,7 +256,7 @@ class Chart {
 
     // 时间刻度（左右两端贴边对齐，避免被裁）
     ctx.fillStyle = COLORS.axis;
-    ctx.font = '11px "Cascadia Mono", Consolas, monospace';
+    ctx.font = '11px "Segoe UI", "Microsoft YaHei UI", sans-serif';
     for (let i = 0; i <= 2; i += 1) {
       const t = t0 + ((t1 - t0) * i) / 2;
       const d = new Date(t);
@@ -282,20 +282,16 @@ class Chart {
       ctx.restore();
 
       const text = String(threshold);
-      ctx.font = '10px "Cascadia Mono", Consolas, monospace';
+      ctx.font = '10px "Segoe UI", "Microsoft YaHei UI", sans-serif';
       const textWidth = ctx.measureText(text).width;
       const boxW = textWidth + 12;
       const boxX = padL + plotW - boxW - 2;
       const boxY = Math.max(padT + 1, y - 18);
 
-      ctx.globalAlpha = 0.14;
+      ctx.globalAlpha = 0.1;
       ctx.fillStyle = color;
       roundRect(ctx, boxX, boxY, boxW, 15, 4);
       ctx.fill();
-      ctx.globalAlpha = 0.4;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.stroke();
       ctx.globalAlpha = 1;
       ctx.fillStyle = color;
       ctx.textAlign = "center";
@@ -327,10 +323,6 @@ class Chart {
     gradient.addColorStop(0, this.options.fill);
     gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
 
-    const lineGradient = ctx.createLinearGradient(padL, 0, padL + plotW, 0);
-    lineGradient.addColorStop(0, this.options.color);
-    lineGradient.addColorStop(1, this.options.color2);
-
     segments.forEach((segment) => {
       if (this.options.area && segment.length > 1) {
         ctx.beginPath();
@@ -357,41 +349,33 @@ class Chart {
         if (index === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       });
-      ctx.strokeStyle = lineGradient;
+      ctx.strokeStyle = this.options.color;
       ctx.lineWidth = 2;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      if (!revealing) {
-        ctx.save();
-        ctx.shadowColor = this.options.color;
-        ctx.shadowBlur = 14;
-        ctx.globalAlpha = 0.85;
-        ctx.stroke();
-        ctx.restore();
-      }
       ctx.stroke();
     });
 
     if (revealing) ctx.restore();
 
-    // 最新点：光晕 + 实心 + 白芯
+    // 最新点
     const last = sampled[sampled.length - 1];
     if (this.progress >= 1 && last && last.v !== null) {
       const x = xOf(last.t);
       const y = yOf(last.v);
       ctx.beginPath();
       ctx.fillStyle = this.options.color;
-      ctx.globalAlpha = 0.16;
-      ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.12;
+      ctx.arc(x, y, 6, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.fillStyle = this.options.color;
-      ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
       ctx.fillStyle = "#0b0c0f";
-      ctx.arc(x, y, 1.2, 0, Math.PI * 2);
+      ctx.arc(x, y, 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
   }
