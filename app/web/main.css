@@ -64,10 +64,8 @@ body::before {
   align-items: center;
   gap: 18px;
   padding: 0 24px;
-  background: rgba(10, 11, 13, 0.6);
+  background: rgba(10, 11, 13, 0.88);
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(24px) saturate(140%);
-  -webkit-backdrop-filter: blur(24px) saturate(140%);
 }
 
 .brand {
@@ -233,16 +231,13 @@ body::before {
   border: 1px solid var(--stroke);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.012) 42%, rgba(255, 255, 255, 0) 100%),
-    var(--card);
+    rgba(20, 22, 27, 0.92);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  transition: border-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
 .card:hover {
   border-color: var(--stroke-strong);
-  transform: translateY(-2px);
   box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.09);
 }
 
@@ -551,10 +546,8 @@ canvas {
   padding: 0 24px;
   font-size: 11px;
   color: var(--dim);
-  background: rgba(10, 11, 13, 0.6);
+  background: rgba(10, 11, 13, 0.88);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
   font-variant-numeric: tabular-nums;
 }
 

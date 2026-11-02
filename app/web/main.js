@@ -133,7 +133,7 @@ class Chart {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     this.width = Math.max(120, rect.width);
     this.height = Math.max(90, rect.height);
     this.canvas.width = Math.round(this.width * dpr);
@@ -394,7 +394,7 @@ class Spark {
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     this.width = Math.max(20, rect.width);
     this.height = Math.max(12, rect.height);
     this.canvas.width = Math.round(this.width * dpr);
@@ -592,8 +592,10 @@ window.vm = {
     tempChart.progress = 0;
     co2Chart.draw();
     tempChart.draw();
-    co2Chart.reveal();
-    tempChart.reveal();
+    gsap.delayedCall(0.55, () => {
+      co2Chart.reveal();
+      tempChart.reveal();
+    });
     co2Spark.draw();
     tempSpark.draw();
     rhSpark.draw();
@@ -663,24 +665,28 @@ setInterval(() => {
 
 /* ------------------------------------------------------------------ 入场 */
 
-gsap.set("#topbar", { opacity: 0, y: -10 });
-gsap.set("[data-enter]", { opacity: 0, y: 22 });
+gsap.set("#topbar, .kpi, .chart-card, .side > *", { willChange: "transform, opacity" });
 
-gsap
-  .timeline({ defaults: { ease: "power3.out" } })
-  .to("#topbar", { opacity: 1, y: 0, duration: 0.5 }, 0)
-  .to(
-    "[data-enter]",
-    {
-      opacity: 1,
-      y: 0,
-      duration: 0.6,
-      stagger: 0.07,
-      clearProps: "transform,opacity",
-    },
-    0.08
-  )
-  .from("#co2Chart", { opacity: 0, duration: 0.9, ease: "power2.out" }, 0.35);
+const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
+
+intro
+  .from("#topbar", { y: -14, opacity: 0, duration: 0.5 }, 0)
+  .from(".kpi", { y: 18, opacity: 0, duration: 0.6, stagger: 0.09 }, 0.06)
+  .from(".kpi .kpi-label", { y: 4, opacity: 0, duration: 0.35, stagger: 0.09 }, 0.14)
+  .from(".kpi .kpi-value", { y: 10, opacity: 0, duration: 0.6, stagger: 0.09 }, 0.2)
+  .from(".kpi .kpi-foot", { opacity: 0, duration: 0.45, stagger: 0.09 }, 0.32)
+  .from(".kpi .spark", { opacity: 0, duration: 0.55, stagger: 0.09 }, 0.42)
+  .from(".chart-card", { y: 24, opacity: 0, duration: 0.7 }, 0.28)
+  .from(".chart-card .card-head", { y: 6, opacity: 0, duration: 0.45 }, 0.44)
+  .from(".side > *", { x: 20, opacity: 0, duration: 0.6, stagger: 0.1 }, 0.36)
+  .from(".meta div", { y: 6, opacity: 0, duration: 0.35, stagger: 0.05 }, 0.6)
+  .from(".statusbar", { opacity: 0, duration: 0.4 }, 0.58)
+  .eventCallback("onComplete", () => {
+    gsap.set(
+      "#topbar, .kpi, .kpi-label, .kpi-value, .kpi-foot, .chart-card, .chart-card .card-head, .side > *, .meta div, .statusbar",
+      { clearProps: "transform,opacity,willChange" }
+    );
+  });
 
 /* ------------------------------------------------------------------ 接入 */
 
