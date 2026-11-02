@@ -300,7 +300,6 @@ class ReplayFeeder(threading.Thread):
         self.stopped = threading.Event()
 
     def run(self) -> None:
-        shift = 0.0
         while not self.stopped.is_set():
             for sample in self.samples:
                 if self.stopped.is_set():
@@ -310,11 +309,11 @@ class ReplayFeeder(threading.Thread):
                     time.sleep(self.interval)
             if not self.loop or not self.samples:
                 return
-            span = (self.samples[-1].ts - self.samples[0].ts).total_seconds() + 60.0
-            shift += span
+            # 每轮只把当前样本整体后移一个"跨度"，不能累加，否则时间戳会越跳越远
+            delta = (self.samples[-1].ts - self.samples[0].ts).total_seconds() + 60.0
             self.samples = [
                 Sample(
-                    ts=item.ts + timedelta(seconds=shift),
+                    ts=item.ts + timedelta(seconds=delta),
                     seq=item.seq,
                     co2_ppm=item.co2_ppm,
                     temp_c=item.temp_c,

@@ -143,7 +143,6 @@ body::before {
   align-items: center;
   gap: 9px;
   margin-left: auto;
-  min-width: 260px;
 }
 
 .dot {
@@ -162,15 +161,6 @@ body::before {
 
 .status-label-line {
   font-size: 12px;
-}
-
-.status-detail {
-  color: var(--muted);
-  font-size: 11px;
-  max-width: 230px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .clock {
@@ -259,11 +249,11 @@ body::before {
 /* ---------------- KPI ---------------- */
 
 .kpi {
-  min-height: 168px;
-  padding: 18px 20px 16px;
+  min-height: 150px;
+  padding: 16px 20px 14px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .kpi-head {
@@ -309,7 +299,7 @@ body::before {
   align-items: baseline;
   gap: 8px;
   font-family: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  font-size: 54px;
+  font-size: 46px;
   font-weight: 600;
   line-height: 0.95;
   letter-spacing: -0.035em;
@@ -325,8 +315,8 @@ body::before {
 }
 
 .spark {
-  width: 110px;
-  height: 38px;
+  width: 96px;
+  height: 34px;
   flex: none;
   opacity: 0.95;
 }

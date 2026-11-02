@@ -23,7 +23,6 @@ const el = {
   statusDot2: $("statusDot2"),
   statusLabel: $("statusLabel"),
   statusLabel2: $("statusLabel2"),
-  statusDetail: $("statusDetail"),
   statusAge: $("statusAge"),
   livePill: $("livePill"),
   simBanner: $("simBanner"),
@@ -37,8 +36,6 @@ const el = {
   metaCount: $("metaCount"),
   metaBad: $("metaBad"),
   lastUpdate: $("lastUpdate"),
-  todayCount: $("todayCount"),
-  badRows: $("badRows"),
   range: $("range"),
   linkState: $("linkState"),
 };
@@ -82,13 +79,14 @@ function pulse(node) {
   gsap.fromTo(node, { scale: 1.03 }, { scale: 1, duration: 0.18, ease: "power2.out", overwrite: true });
 }
 
-function niceStep(range, target = 4) {
+function niceStep(range, target = 5) {
   const raw = range / Math.max(1, target);
   const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
   const normalized = raw / magnitude;
   let step;
   if (normalized <= 1) step = 1;
   else if (normalized <= 2) step = 2;
+  else if (normalized <= 2.5) step = 2.5;
   else if (normalized <= 5) step = 5;
   else step = 10;
   return step * magnitude;
@@ -144,11 +142,11 @@ class Chart {
     this.draw();
   }
 
-  push(t, value) {
+  push(t, value, redraw = true) {
     this.points.push({ t, v: value });
     const cap = this.options.hours * 60;
     while (this.points.length > cap) this.points.shift();
-    this.draw();
+    if (redraw) this.draw();
   }
 
   setHours(hours) {
@@ -190,9 +188,17 @@ class Chart {
     if (this.points.length && this.points[0].t > t0) t0 = this.points[0].t;
     if (t1 - t0 < 60 * 1000) t0 = t1 - 60 * 1000;
 
+    // 只统计窗口内的点，窗口外的旧点不参与坐标轴，也不会把曲线压扁
+    const visible = this.points.filter((point) => point.t >= t0);
+    const stride = Math.max(1, Math.ceil(visible.length / 600));
+    const sampled =
+      stride === 1
+        ? visible
+        : visible.filter((point, index) => index % stride === 0 || index === visible.length - 1);
+
     let yMin = this.options.min;
     let yMax = null;
-    const values = this.points.filter((p) => p.v !== null).map((p) => p.v);
+    const values = sampled.filter((p) => p.v !== null).map((p) => p.v);
     if (values.length) {
       const lo = Math.min(...values);
       const hi = Math.max(...values);
@@ -277,19 +283,25 @@ class Chart {
       ctx.fillText(text, boxX + boxW / 2, boxY + 8);
     });
 
-    // 折线 / 面积（null 处断开）
-    const count = Math.max(0, Math.ceil(this.points.length * this.progress));
+    // 折线 / 面积（null 处断开；按窗口裁剪，从左向右揭示）
+    const revealing = this.progress < 1;
+    if (revealing) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(padL, padT - 2, plotW * this.progress, plotH + 4);
+      ctx.clip();
+    }
+
     const segments = [];
     let current = [];
-    for (let i = 0; i < count; i += 1) {
-      const point = this.points[i];
+    sampled.forEach((point) => {
       if (point.v === null) {
         if (current.length) segments.push(current);
         current = [];
       } else {
         current.push(point);
       }
-    }
+    });
     if (current.length) segments.push(current);
 
     const gradient = ctx.createLinearGradient(0, padT, 0, padT + plotH);
@@ -330,17 +342,21 @@ class Chart {
       ctx.lineWidth = 2;
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
-      ctx.save();
-      ctx.shadowColor = this.options.color;
-      ctx.shadowBlur = 14;
-      ctx.globalAlpha = 0.85;
-      ctx.stroke();
-      ctx.restore();
+      if (!revealing) {
+        ctx.save();
+        ctx.shadowColor = this.options.color;
+        ctx.shadowBlur = 14;
+        ctx.globalAlpha = 0.85;
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.stroke();
     });
 
+    if (revealing) ctx.restore();
+
     // 最新点：光晕 + 实心 + 白芯
-    const last = this.points[this.points.length - 1];
+    const last = sampled[sampled.length - 1];
     if (this.progress >= 1 && last && last.v !== null) {
       const x = xOf(last.t);
       const y = yOf(last.v);
@@ -387,11 +403,11 @@ class Spark {
     this.draw();
   }
 
-  push(value) {
+  push(value, redraw = true) {
     if (value === null || value === undefined) return;
     this.values.push(Number(value));
     while (this.values.length > 48) this.values.shift();
-    this.draw();
+    if (redraw) this.draw();
   }
 
   draw() {
@@ -457,7 +473,7 @@ const rhSpark = new Spark($("rhSpark"), COLORS.blue);
 
 /* ------------------------------------------------------------------ 渲染 */
 
-function applySample(sample) {
+function applySample(sample, redraw = true) {
   state.co2 = sample.co2;
   state.temp = sample.temp;
   state.rh = sample.rh;
@@ -465,11 +481,11 @@ function applySample(sample) {
   state.lastAt = performance.now();
 
   const t = Date.parse(sample.ts.replace(" ", "T"));
-  co2Chart.push(t, sample.co2);
-  tempChart.push(t, sample.temp);
-  co2Spark.push(sample.co2);
-  tempSpark.push(sample.temp);
-  rhSpark.push(sample.rh);
+  co2Chart.push(t, sample.co2, redraw);
+  tempChart.push(t, sample.temp, redraw);
+  co2Spark.push(sample.co2, redraw);
+  tempSpark.push(sample.temp, redraw);
+  rhSpark.push(sample.rh, redraw);
 }
 
 function updateBadge() {
@@ -494,8 +510,6 @@ function updateDot() {
 function updateMeta() {
   el.metaCount.textContent = String(state.count);
   el.metaBad.textContent = String(state.bad);
-  el.todayCount.textContent = `今日 ${state.count} 条`;
-  el.badRows.textContent = `坏行 ${state.bad}`;
 }
 
 function updateFooter() {
@@ -572,19 +586,23 @@ window.vm = {
 
   pushHistory(samples) {
     if (!Array.isArray(samples) || samples.length === 0) return;
-    samples.forEach((sample) => applySample(sample));
+    samples.forEach((sample) => applySample(sample, false));
     renderValues(samples[samples.length - 1], true);
-    co2Chart.progress = 1;
+    co2Chart.progress = 0;
+    tempChart.progress = 0;
     co2Chart.draw();
-    tempChart.progress = 1;
     tempChart.draw();
+    co2Chart.reveal();
+    tempChart.reveal();
+    co2Spark.draw();
+    tempSpark.draw();
+    rhSpark.draw();
   },
 
   setStatus(status) {
     state.status = status;
     el.statusLabel.textContent = status.label;
     el.statusLabel2.textContent = status.label;
-    el.statusDetail.textContent = status.detail || "";
 
     const pill = STATE_PILL[status.state] || ["IDLE", "idle"];
     el.livePill.innerHTML = `<i></i>${pill[0]}`;
@@ -628,6 +646,11 @@ el.range.addEventListener("click", (event) => {
   el.co2Sub.textContent = `最近 ${hours} 小时`;
   co2Chart.setHours(hours);
   tempChart.setHours(hours);
+  gsap.fromTo(
+    [$("co2Chart"), $("tempChart")],
+    { opacity: 0.35 },
+    { opacity: 1, duration: 0.3, ease: "power2.out" }
+  );
 });
 
 setInterval(() => {
