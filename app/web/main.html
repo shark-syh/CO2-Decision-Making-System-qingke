@@ -35,7 +35,7 @@
 
     <main class="content">
       <section class="kpis">
-        <article class="card kpi" data-enter>
+        <article class="card kpi" data-enter data-detail="co2">
           <div class="kpi-head">
             <span class="kpi-label">CO₂ 浓度</span>
             <span class="badge" id="co2Badge">—</span>
@@ -47,7 +47,7 @@
           <div class="kpi-foot">阈值 <b>1000</b> 提醒 · <b>2000</b> 告警</div>
         </article>
 
-        <article class="card kpi" data-enter>
+        <article class="card kpi" data-enter data-detail="temp">
           <div class="kpi-head">
             <span class="kpi-label">温度</span>
             <span class="badge neutral">SHT31</span>
@@ -59,7 +59,7 @@
           <div class="kpi-foot">精度 ±0.3 ℃ · 1 位小数</div>
         </article>
 
-        <article class="card kpi" data-enter>
+        <article class="card kpi" data-enter data-detail="rh">
           <div class="kpi-head">
             <span class="kpi-label">湿度</span>
             <span class="badge neutral">SHT31</span>
@@ -72,7 +72,7 @@
         </article>
       </section>
 
-      <section class="card chart-card" data-enter>
+      <section class="card chart-card" data-enter data-detail="chart">
         <div class="card-head">
           <div class="titles">
             <div class="card-title">CO₂ 浓度</div>
@@ -116,16 +116,18 @@
           </dl>
         </section>
 
-        <section class="card temp-card">
+        <section class="card vent-card">
           <div class="card-head">
-            <div class="titles">
-              <div class="card-title">温度</div>
-              <div class="card-sub" id="tempMeta">—</div>
-            </div>
+            <div class="card-title">开窗提示</div>
+            <span class="vent-pill" id="ventPill">待机</span>
           </div>
-          <div class="chart-wrap small">
-            <canvas id="tempChart"></canvas>
+          <div class="vent-action" id="ventAction">等待数据</div>
+          <div class="vent-note" id="ventNote">—</div>
+          <div class="vent-meter">
+            <div class="vent-fill" id="ventFill"></div>
+            <div class="vent-mark" id="ventMark"></div>
           </div>
+          <div class="vent-scale"><span>0</span><span>1000</span><span>2000</span><span>3000</span></div>
         </section>
       </aside>
     </main>
@@ -135,6 +137,13 @@
       <span class="spacer"></span>
       <span class="link" id="linkState">连接中…</span>
     </footer>
+  </div>
+
+  <div class="overlay" id="overlay">
+    <div class="modal" id="modal">
+      <button class="modal-close" id="modalClose" aria-label="关闭">×</button>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
   </div>
 
   <script src="vendor/gsap.min.js"></script>

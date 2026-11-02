@@ -31,13 +31,21 @@ const el = {
   rh: $("rh"),
   co2Badge: $("co2Badge"),
   co2Sub: $("co2Sub"),
-  tempMeta: $("tempMeta"),
   metaSource: $("metaSource"),
   metaCount: $("metaCount"),
   metaBad: $("metaBad"),
   lastUpdate: $("lastUpdate"),
   range: $("range"),
   linkState: $("linkState"),
+  ventPill: $("ventPill"),
+  ventAction: $("ventAction"),
+  ventNote: $("ventNote"),
+  ventFill: $("ventFill"),
+  ventMark: $("ventMark"),
+  overlay: $("overlay"),
+  modal: $("modal"),
+  modalBody: $("modalBody"),
+  modalClose: $("modalClose"),
 };
 
 const state = {
@@ -127,8 +135,13 @@ class Chart {
     this.width = 0;
     this.height = 0;
 
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(canvas);
     this.resize();
+  }
+
+  destroy() {
+    this.observer.disconnect();
   }
 
   resize() {
@@ -388,8 +401,13 @@ class Spark {
     this.values = [];
     this.width = 0;
     this.height = 0;
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(canvas);
     this.resize();
+  }
+
+  destroy() {
+    this.observer.disconnect();
   }
 
   resize() {
@@ -458,15 +476,6 @@ const co2Chart = new Chart($("co2Chart"), {
   hours: 2,
 });
 
-const tempChart = new Chart($("tempChart"), {
-  color: COLORS.amber,
-  color2: "#ff9f0a",
-  fill: COLORS.amberSoft,
-  decimals: 1,
-  hours: 2,
-  area: true,
-});
-
 const co2Spark = new Spark($("co2Spark"), COLORS.green);
 const tempSpark = new Spark($("tempSpark"), COLORS.amber);
 const rhSpark = new Spark($("rhSpark"), COLORS.blue);
@@ -482,7 +491,7 @@ function applySample(sample, redraw = true) {
 
   const t = Date.parse(sample.ts.replace(" ", "T"));
   co2Chart.push(t, sample.co2, redraw);
-  tempChart.push(t, sample.temp, redraw);
+  if (modalChart) modalChart.push(t, sample.co2, true);
   co2Spark.push(sample.co2, redraw);
   tempSpark.push(sample.temp, redraw);
   rhSpark.push(sample.rh, redraw);
@@ -523,6 +532,54 @@ function updateFooter() {
   el.statusAge.textContent = `${seconds} 秒前`;
 }
 
+function updateVent() {
+  const co2 = state.co2;
+  const status = state.status;
+  const live = status && status.state === "LIVE";
+  let level = "idle";
+  let action = "等待数据";
+  let note = "接通数据后给出开窗建议";
+
+  if (status && !live) {
+    action = status.label;
+    note = status.detail || "检查数据源与装置";
+    level = status.state === "STALE" ? "warn" : "alert";
+  } else if (live && (co2 === null || co2 === undefined)) {
+    action = "CO₂ 无读数";
+    note = "传感器超时，先检查装置再决定是否开窗";
+    level = "warn";
+  } else if (live) {
+    if (co2 < 1000) {
+      action = "无需通风";
+      note = `当前 ${co2} ppm，低于 1000，保持现状`;
+      level = "ok";
+    } else if (co2 < 2000) {
+      action = "建议开窗";
+      note = `当前 ${co2} ppm，课间开窗 5 分钟，优先对侧穿堂`;
+      level = "warn";
+    } else {
+      action = "立即开窗";
+      note = `当前 ${co2} ppm，已超 2000，尽快形成穿堂风`;
+      level = "alert";
+    }
+  }
+
+  el.ventAction.textContent = action;
+  el.ventAction.className = `vent-action ${level}`;
+  el.ventNote.textContent = note;
+
+  const labels = { ok: "良好", warn: "提醒", alert: "告警", idle: "待机" };
+  el.ventPill.textContent = labels[level];
+  el.ventPill.className = `vent-pill ${level}`;
+
+  const pct =
+    !live || co2 === null || co2 === undefined ? 0 : Math.min(100, Math.max(0, (co2 / 3000) * 100));
+  el.ventFill.style.width = `${pct}%`;
+  el.ventFill.style.background =
+    level === "alert" ? COLORS.red : level === "warn" ? COLORS.amber : COLORS.green;
+  el.ventMark.style.left = `${pct}%`;
+}
+
 function renderValues(sample, silent) {
   const co2Text = sample.co2 === null ? "—" : String(sample.co2);
   if (el.co2.textContent !== co2Text) {
@@ -537,11 +594,11 @@ function renderValues(sample, silent) {
     el.rh.textContent = format(sample.rh);
     if (!silent) pulse(el.rh);
   }
-  if (sample.temp !== null) el.tempMeta.textContent = `${format(sample.temp)} ℃`;
 
   updateBadge();
   updateDot();
   updateFooter();
+  updateVent();
 }
 
 function setLink(ok) {
@@ -580,7 +637,6 @@ window.vm = {
     renderValues(sample, false);
     if (state.count === 1) {
       co2Chart.reveal();
-      tempChart.reveal();
     }
   },
 
@@ -589,12 +645,9 @@ window.vm = {
     samples.forEach((sample) => applySample(sample, false));
     renderValues(samples[samples.length - 1], true);
     co2Chart.progress = 0;
-    tempChart.progress = 0;
     co2Chart.draw();
-    tempChart.draw();
     gsap.delayedCall(0.55, () => {
       co2Chart.reveal();
-      tempChart.reveal();
     });
     co2Spark.draw();
     tempSpark.draw();
@@ -630,6 +683,7 @@ window.vm = {
 
     updateDot();
     updateFooter();
+    updateVent();
   },
 
   setStats(stats) {
@@ -647,12 +701,178 @@ el.range.addEventListener("click", (event) => {
   const hours = Number(button.dataset.hours);
   el.co2Sub.textContent = `最近 ${hours} 小时`;
   co2Chart.setHours(hours);
-  tempChart.setHours(hours);
   gsap.fromTo(
-    [$("co2Chart"), $("tempChart")],
+    $("co2Chart"),
     { opacity: 0.35 },
     { opacity: 1, duration: 0.3, ease: "power2.out" }
   );
+});
+
+/* ------------------------------------------------------------------ 放大查看 */
+
+let modalChart = null;
+let modalSpark = null;
+
+const DETAILS = {
+  co2: {
+    title: "CO₂ 浓度",
+    unit: "ppm",
+    decimals: 0,
+    color: COLORS.green,
+    value: () => state.co2,
+    values: () => co2Chart.points.map((point) => point.v).filter((value) => value !== null),
+  },
+  temp: {
+    title: "温度",
+    unit: "℃",
+    decimals: 1,
+    color: COLORS.amber,
+    value: () => state.temp,
+    values: () => tempSpark.values.slice(),
+  },
+  rh: {
+    title: "湿度",
+    unit: "%",
+    decimals: 1,
+    color: COLORS.blue,
+    value: () => state.rh,
+    values: () => rhSpark.values.slice(),
+  },
+};
+
+function showOverlay() {
+  el.overlay.classList.add("open");
+  gsap.killTweensOf([el.overlay, el.modal]);
+  gsap.fromTo(el.overlay, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" });
+  gsap.fromTo(
+    el.modal,
+    { scale: 0.96, y: 12, opacity: 0 },
+    { scale: 1, y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }
+  );
+}
+
+function closeOverlay() {
+  if (!el.overlay.classList.contains("open")) return;
+  gsap.killTweensOf([el.overlay, el.modal]);
+  gsap.to(el.modal, { scale: 0.97, y: 8, opacity: 0, duration: 0.18, ease: "power2.in" });
+  gsap.to(el.overlay, {
+    opacity: 0,
+    duration: 0.2,
+    onComplete: () => {
+      el.overlay.classList.remove("open");
+      el.modalBody.innerHTML = "";
+      if (modalChart) {
+        modalChart.destroy();
+        modalChart = null;
+      }
+      if (modalSpark) {
+        modalSpark.destroy();
+        modalSpark = null;
+      }
+    },
+  });
+}
+
+function openKpiModal(kind) {
+  const info = DETAILS[kind];
+  if (!info) return;
+
+  const values = info.values();
+  const min = values.length ? Math.min(...values) : null;
+  const max = values.length ? Math.max(...values) : null;
+  const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  const stat = (value) => (value === null ? "—" : Number(value).toFixed(info.decimals));
+
+  el.modalBody.innerHTML = `
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">${info.title}</div>
+        <div class="modal-sub">最近 ${values.length} 条 · 点击空白处关闭</div>
+      </div>
+    </div>
+    <div class="modal-kpi">${format(info.value(), info.decimals)}<span class="modal-kpi-unit">${info.unit}</span></div>
+    <canvas class="modal-spark" id="modalSpark"></canvas>
+    <dl class="modal-stats">
+      <div class="modal-stat"><dt>最低</dt><dd>${stat(min)}</dd></div>
+      <div class="modal-stat"><dt>平均</dt><dd>${stat(avg)}</dd></div>
+      <div class="modal-stat"><dt>最高</dt><dd>${stat(max)}</dd></div>
+    </dl>`;
+
+  el.modal.className = "modal modal--kpi";
+  showOverlay();
+
+  modalSpark = new Spark($("modalSpark"), info.color);
+  values.forEach((value) => modalSpark.push(value, false));
+  modalSpark.draw();
+}
+
+function openChartModal() {
+  el.modalBody.innerHTML = `
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">CO₂ 浓度</div>
+        <div class="modal-sub" id="modalSub">最近 2 小时 · 点击空白处关闭</div>
+      </div>
+      <div class="range modal-range" id="modalRange">
+        <button data-hours="2" class="active">2 小时</button>
+        <button data-hours="24">24 小时</button>
+      </div>
+    </div>
+    <div class="modal-chart-wrap"><canvas id="modalChart"></canvas></div>`;
+
+  el.modal.className = "modal modal--chart";
+  showOverlay();
+
+  gsap.delayedCall(0.06, () => {
+    const canvas = $("modalChart");
+    if (!canvas) return;
+    const chart = new Chart(canvas, {
+      color: COLORS.green,
+      color2: "#64d2ff",
+      fill: COLORS.greenSoft,
+      min: 400,
+      minTop: 1200,
+      thresholds: [1000, 2000],
+      decimals: 0,
+      hours: 2,
+    });
+    co2Chart.points.forEach((point) => chart.push(point.t, point.v, false));
+    chart.progress = 0;
+    chart.draw();
+    chart.reveal();
+    modalChart = chart;
+  });
+
+  $("modalRange").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-hours]");
+    if (!button) return;
+    $("modalRange")
+      .querySelectorAll("button")
+      .forEach((item) => item.classList.toggle("active", item === button));
+    const hours = Number(button.dataset.hours);
+    $("modalSub").textContent = `最近 ${hours} 小时 · 点击空白处关闭`;
+    if (modalChart) modalChart.setHours(hours);
+  });
+}
+
+function openDetail(kind) {
+  if (kind === "chart") openChartModal();
+  else openKpiModal(kind);
+}
+
+document.querySelectorAll("[data-detail]").forEach((node) => {
+  node.addEventListener("click", (event) => {
+    if (event.target.closest("button")) return;
+    openDetail(node.dataset.detail);
+  });
+});
+
+el.overlay.addEventListener("click", (event) => {
+  if (event.target === el.overlay) closeOverlay();
+});
+el.modalClose.addEventListener("click", closeOverlay);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeOverlay();
 });
 
 setInterval(() => {
