@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>教室通风 · 实时监测</title>
+  <link rel="stylesheet" href="main.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar" id="topbar">
+      <div class="brand">教室通风<span class="brand-sub">实时监测</span></div>
+
+      <div class="source">
+        <span class="source-kind" id="sourceKind">回放</span>
+        <span class="source-name" id="sourceName">—</span>
+      </div>
+
+      <div class="status" id="status">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusLabel">等待首条数据</span>
+        <span class="status-detail" id="statusDetail"></span>
+      </div>
+
+      <div class="clock" id="clock">--:--:--</div>
+    </header>
+
+    <div class="sim-banner" id="simBanner"><span>模拟数据 · 非实测</span></div>
+
+    <main class="content">
+      <section class="kpis">
+        <article class="card kpi" data-enter>
+          <header>
+            <span class="kpi-label">CO₂</span>
+            <span class="kpi-badge" id="co2Badge">—</span>
+          </header>
+          <div class="kpi-value"><span id="co2">—</span><span class="unit">ppm</span></div>
+          <div class="kpi-meta">阈值 1000 提醒 / 2000 告警</div>
+        </article>
+
+        <article class="card kpi" data-enter>
+          <header>
+            <span class="kpi-label">温度</span>
+            <span class="kpi-badge neutral">SHT31</span>
+          </header>
+          <div class="kpi-value"><span id="temp">—</span><span class="unit">℃</span></div>
+          <div class="kpi-meta">1 位小数 · ±0.3 ℃</div>
+        </article>
+
+        <article class="card kpi" data-enter>
+          <header>
+            <span class="kpi-label">湿度</span>
+            <span class="kpi-badge neutral">SHT31</span>
+          </header>
+          <div class="kpi-value"><span id="rh">—</span><span class="unit">%</span></div>
+          <div class="kpi-meta">1 位小数 · ±2 %RH</div>
+        </article>
+      </section>
+
+      <section class="card chart-card" data-enter>
+        <div class="chart-head">
+          <div class="chart-title">CO₂ 曲线</div>
+          <div class="legend">
+            <span class="key ok">实测</span>
+            <span class="key warn">1000</span>
+            <span class="key alert">2000</span>
+          </div>
+          <div class="range" id="range">
+            <button data-hours="2" class="active">2 小时</button>
+            <button data-hours="24">24 小时</button>
+          </div>
+        </div>
+        <canvas id="co2Chart"></canvas>
+
+        <div class="chart-head second">
+          <div class="chart-title">温度曲线</div>
+          <div class="chart-meta" id="tempMeta">—</div>
+        </div>
+        <canvas id="tempChart"></canvas>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="lastUpdate">最后更新 —</span>
+      <span class="sep">·</span>
+      <span id="todayCount">今日 0 条</span>
+      <span class="sep">·</span>
+      <span id="badRows">坏行 0</span>
+      <span class="sep">·</span>
+      <span>协议 v1.0</span>
+      <span class="spacer"></span>
+      <span class="link" id="linkState">连接中…</span>
+      <span class="hint">浮层 Ctrl+Alt+J 显隐</span>
+    </footer>
+  </div>
+
+  <script src="vendor/gsap.min.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
