@@ -336,6 +336,7 @@ body::before {
   padding: 18px 20px 16px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .card-head {
@@ -425,8 +426,9 @@ body::before {
 }
 
 .chart-wrap.small {
-  min-height: 140px;
-  margin-top: 6px;
+  flex: 1 1 0;
+  min-height: 70px;
+  margin-top: 4px;
 }
 
 canvas {
@@ -624,26 +626,28 @@ canvas {
   padding: 18px 20px 14px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
-.temp-card .badge {
+.temp-card .card-head,
+.temp-card .temp-inline {
+  flex: none;
+}
+
+.temp-inline {
   margin-left: auto;
-}
-
-.temp-value {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 42px;
+  gap: 6px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
-.temp-value .unit {
-  font-size: 14px;
+.temp-inline .unit {
+  font-size: 12px;
   font-weight: 400;
   color: var(--muted);
   letter-spacing: 0;
@@ -711,8 +715,8 @@ canvas {
   .vent-card { padding: 14px 18px 12px; }
   .vent-action { font-size: 24px; }
   .temp-card { padding: 14px 18px 12px; }
-  .temp-value { font-size: 36px; }
-  .chart-wrap.small { min-height: 110px; }
+  .temp-inline { font-size: 24px; }
+  .chart-wrap.small { min-height: 56px; }
 }
 
 /* ---------------- 放大查看 ---------------- */

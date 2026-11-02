@@ -28,7 +28,6 @@ const el = {
   simBanner: $("simBanner"),
   co2: $("co2"),
   temp: $("temp"),
-  tempMeta: $("tempMeta"),
   rh: $("rh"),
   co2Badge: $("co2Badge"),
   co2Sub: $("co2Sub"),
@@ -129,6 +128,8 @@ class Chart {
         hours: 2,
         decimals: 0,
         area: true,
+        padTop: 14,
+        padBottom: 26,
       },
       options
     );
@@ -175,12 +176,12 @@ class Chart {
     return this.points.length ? this.points[this.points.length - 1].t : Date.now();
   }
 
-  reveal(duration = 1.1) {
+  reveal(duration = 2.0, ease = "power4.out") {
     if (this.progress >= 1) return;
     gsap.to(this, {
       progress: 1,
       duration,
-      ease: "power2.out",
+      ease,
       onUpdate: () => this.draw(),
     });
   }
@@ -192,8 +193,8 @@ class Chart {
 
     const padL = 46;
     const padR = 16;
-    const padT = 14;
-    const padB = 26;
+    const padT = this.options.padTop;
+    const padB = this.options.padBottom;
     const plotW = width - padL - padR;
     const plotH = height - padT - padB;
     if (plotW <= 10 || plotH <= 10) return;
@@ -485,6 +486,8 @@ const tempChart = new Chart($("tempChart"), {
   decimals: 1,
   hours: 2,
   area: true,
+  padTop: 10,
+  padBottom: 22,
 });
 
 const co2Spark = new Spark($("co2Spark"), COLORS.green);
@@ -604,7 +607,6 @@ function renderValues(sample, silent) {
     el.rh.textContent = format(sample.rh);
     if (!silent) pulse(el.rh);
   }
-  if (sample.temp !== null) el.tempMeta.textContent = `${format(sample.temp)} ℃`;
 
   updateBadge();
   updateDot();
@@ -660,10 +662,8 @@ window.vm = {
     co2Chart.draw();
     tempChart.progress = 0;
     tempChart.draw();
-    gsap.delayedCall(0.55, () => {
-      co2Chart.reveal();
-      tempChart.reveal();
-    });
+    gsap.delayedCall(0.5, () => co2Chart.reveal(2.0, "power4.out"));
+    gsap.delayedCall(0.72, () => tempChart.reveal(1.8, "power4.out"));
     co2Spark.draw();
     rhSpark.draw();
   },
@@ -862,7 +862,7 @@ function openChartModal() {
     co2Chart.points.forEach((point) => chart.push(point.t, point.v, false));
     chart.progress = 0;
     chart.draw();
-    chart.reveal(0.5);
+    chart.reveal(0.9, "power3.out");
     modalChart = chart;
   });
 
