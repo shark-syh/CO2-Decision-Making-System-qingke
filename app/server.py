@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import webbrowser
+from datetime import timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterable
@@ -277,22 +278,50 @@ def start_server(hub: DataHub, port: int = 0, host: str = "127.0.0.1") -> tuple[
 
 
 class ReplayFeeder(threading.Thread):
-    """按墙钟间隔推进样例；时间戳保持文件里的值，不改成当前时间。"""
+    """按墙钟间隔推进样例；时间戳保持文件里的值，不改成当前时间。
 
-    def __init__(self, samples: Iterable[Sample], hub: DataHub, interval: float = 0.12) -> None:
+    ``loop=True`` 时，一轮放完后把整段样本的时间戳整体前移（跨度 + 1 分钟），
+    这样曲线会继续往右走，适合演示/长时间挂机；数据仍标记为非实测。
+    """
+
+    def __init__(
+        self,
+        samples: Iterable[Sample],
+        hub: DataHub,
+        interval: float = 0.12,
+        *,
+        loop: bool = False,
+    ) -> None:
         super().__init__(name="vent-replay", daemon=True)
         self.samples = list(samples)
         self.hub = hub
         self.interval = max(0.0, interval)
+        self.loop = loop
         self.stopped = threading.Event()
 
     def run(self) -> None:
-        for sample in self.samples:
-            if self.stopped.is_set():
+        shift = 0.0
+        while not self.stopped.is_set():
+            for sample in self.samples:
+                if self.stopped.is_set():
+                    return
+                self.hub.add_sample(sample)
+                if self.interval:
+                    time.sleep(self.interval)
+            if not self.loop or not self.samples:
                 return
-            self.hub.add_sample(sample)
-            if self.interval:
-                time.sleep(self.interval)
+            span = (self.samples[-1].ts - self.samples[0].ts).total_seconds() + 60.0
+            shift += span
+            self.samples = [
+                Sample(
+                    ts=item.ts + timedelta(seconds=shift),
+                    seq=item.seq,
+                    co2_ppm=item.co2_ppm,
+                    temp_c=item.temp_c,
+                    rh_pct=item.rh_pct,
+                )
+                for item in self.samples
+            ]
 
 
 class StatusTicker(threading.Thread):
@@ -320,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preload", type=int, default=60, help="先灌多少条历史，默认 60")
     parser.add_argument("--open", action="store_true", help="启动后自动打开浏览器")
     parser.add_argument("--simulated", action="store_true", help="强制标记为非实测（样例演示用）")
+    parser.add_argument("--loop", action="store_true", help="放完后整体后移时间戳继续放，适合演示")
     args = parser.parse_args(argv)
 
     if not args.replay.is_file():
@@ -347,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
     except OSError:
         httpd, _, port = start_server(hub, 0)
     StatusTicker(hub).start()
-    ReplayFeeder(samples[preload:], hub, args.interval).start()
+    ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop).start()
 
     url = f"http://127.0.0.1:{port}/"
     print(f"服务已启动：{url}（Ctrl+C 停止）")

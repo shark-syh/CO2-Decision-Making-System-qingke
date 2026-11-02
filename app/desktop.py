@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--preload", type=int, default=60, help="启动前灌入多少条历史")
     parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
     parser.add_argument("--simulated", action="store_true", help="强制标记为非实测（样例演示用）")
+    parser.add_argument("--loop", action="store_true", help="回放放完后继续循环，适合演示")
     parser.add_argument("--screenshot", type=Path, help="截一张浮层图后退出（自检用）")
     args = parser.parse_args(argv)
 
@@ -98,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ticker = StatusTicker(hub)
     ticker.start()
-    feeder = ReplayFeeder(samples[preload:], hub, args.interval)
+    feeder = ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop)
     feeder.start()
 
     print(f"网页：{url}")
