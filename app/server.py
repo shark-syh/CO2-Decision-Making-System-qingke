@@ -21,7 +21,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterable
 
-from app.protocol import Sample, parse_line
+from app.protocol import Sample, error_code, parse_line
+from app.serial_source import SerialFeeder
 from app.status import StatusMachine
 from app.store import SampleStore
 
@@ -122,6 +123,36 @@ class DataHub:
     def add_bad_row(self) -> None:
         with self._lock:
             self.bad_rows += 1
+        self._emit({"type": "stats", "stats": self.stats()})
+
+    def on_online(self) -> None:
+        self.status.attach(time.monotonic())
+        self.broadcast_status()
+
+    def on_offline(self, reason: str = "") -> None:
+        self.status.detach(time.monotonic())
+        self.last_error = reason
+        self.broadcast_status()
+
+    def ingest_line(self, line: str) -> None:
+        """串口每来一行就交给这里：数据、调试、错误、坏行各走各的。"""
+        parsed = parse_line(line)
+        now = time.monotonic()
+
+        if parsed.kind == "comment":
+            code = error_code(line)
+            if code:
+                self.status.on_device_error(code, now)
+                self.broadcast_status()
+            return
+        if parsed.kind == "blank":
+            return
+        if parsed.sample is None:
+            self.add_bad_row()
+            self.status.on_bad_line(now)
+            self._emit({"type": "status", "status": status_payload(self.status.snapshot(now))})
+            return
+        self.add_sample(parsed.sample)
 
     def broadcast_status(self) -> None:
         self._emit({"type": "status", "status": status_payload(self.status.snapshot(time.monotonic()))})
@@ -343,40 +374,62 @@ def main(argv: list[str] | None = None) -> int:
         default=Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "good_2h.csv",
         help="回放的 CSV",
     )
-    parser.add_argument("--port", type=int, default=8765, help="监听端口，默认 8765；0=随机")
-    parser.add_argument("--interval", type=float, default=0.12, help="推进间隔秒，默认 0.12")
+    parser.add_argument("--port", type=int, default=8765, help="网页监听端口，默认 8765；0=随机")
+    parser.add_argument("--serial", dest="serial_port", help="串口设备，如 COM5；给了就走串口，不回放")
+    parser.add_argument("--baud", type=int, default=115200, help="串口波特率，默认 115200")
+    parser.add_argument("--aux-port", help="为读写模块预留的串口（本轮只登记、不打开）")
+    parser.add_argument("--interval", type=float, default=0.12, help="回放推进间隔秒，默认 0.12")
     parser.add_argument("--preload", type=int, default=60, help="先灌多少条历史，默认 60")
     parser.add_argument("--open", action="store_true", help="启动后自动打开浏览器")
     parser.add_argument("--simulated", action="store_true", help="强制标记为非实测（样例演示用）")
     parser.add_argument("--loop", action="store_true", help="放完后整体后移时间戳继续放，适合演示")
     args = parser.parse_args(argv)
 
-    if not args.replay.is_file():
-        print(f"找不到回放文件：{args.replay}", file=sys.stderr)
-        return 2
+    if args.serial_port:
+        source = {
+            "kind": "serial",
+            "name": args.serial_port,
+            "simulated": False,
+            "aux_port": args.aux_port or "",
+        }
+        samples: list[Sample] = []
+    else:
+        if not args.replay.is_file():
+            print(f"找不到回放文件：{args.replay}", file=sys.stderr)
+            return 2
+        samples = load_samples(args.replay)
+        if not samples:
+            print("回放文件里没有可解析的数据行", file=sys.stderr)
+            return 2
+        source = {
+            "kind": "replay",
+            "name": args.replay.name,
+            "simulated": args.simulated or is_simulated(args.replay),
+            "aux_port": args.aux_port or "",
+        }
 
-    samples = load_samples(args.replay)
-    if not samples:
-        print("回放文件里没有可解析的数据行", file=sys.stderr)
-        return 2
-
-    source = {
-        "kind": "replay",
-        "name": args.replay.name,
-        "simulated": args.simulated or is_simulated(args.replay),
-    }
     hub = DataHub(source)
 
-    preload = max(0, min(args.preload, len(samples)))
-    for sample in samples[:preload]:
-        hub.add_sample(sample)
+    if not args.serial_port:
+        preload = max(0, min(args.preload, len(samples)))
+        for sample in samples[:preload]:
+            hub.add_sample(sample)
 
     try:
         httpd, _, port = start_server(hub, args.port)
     except OSError:
         httpd, _, port = start_server(hub, 0)
     StatusTicker(hub).start()
-    ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop).start()
+
+    if args.serial_port:
+        SerialFeeder(args.serial_port, hub, baudrate=args.baud).start()
+        print(f"串口：{args.serial_port}（{args.baud} 8N1，只读）")
+    else:
+        preload = max(0, min(args.preload, len(samples)))
+        ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop).start()
+
+    if args.aux_port:
+        print(f"读写模块串口已预留：{args.aux_port}（未打开，等硬件协议）")
 
     url = f"http://127.0.0.1:{port}/"
     print(f"服务已启动：{url}（Ctrl+C 停止）")

@@ -28,12 +28,14 @@ const el = {
   simBanner: $("simBanner"),
   co2: $("co2"),
   temp: $("temp"),
+  tempMeta: $("tempMeta"),
   rh: $("rh"),
   co2Badge: $("co2Badge"),
   co2Sub: $("co2Sub"),
   metaSource: $("metaSource"),
   metaCount: $("metaCount"),
   metaBad: $("metaBad"),
+  metaAux: $("metaAux"),
   lastUpdate: $("lastUpdate"),
   range: $("range"),
   linkState: $("linkState"),
@@ -173,11 +175,11 @@ class Chart {
     return this.points.length ? this.points[this.points.length - 1].t : Date.now();
   }
 
-  reveal() {
+  reveal(duration = 1.1) {
     if (this.progress >= 1) return;
     gsap.to(this, {
       progress: 1,
-      duration: 1.1,
+      duration,
       ease: "power2.out",
       onUpdate: () => this.draw(),
     });
@@ -476,8 +478,16 @@ const co2Chart = new Chart($("co2Chart"), {
   hours: 2,
 });
 
+const tempChart = new Chart($("tempChart"), {
+  color: COLORS.amber,
+  color2: "#ff9f0a",
+  fill: COLORS.amberSoft,
+  decimals: 1,
+  hours: 2,
+  area: true,
+});
+
 const co2Spark = new Spark($("co2Spark"), COLORS.green);
-const tempSpark = new Spark($("tempSpark"), COLORS.amber);
 const rhSpark = new Spark($("rhSpark"), COLORS.blue);
 
 /* ------------------------------------------------------------------ 渲染 */
@@ -492,8 +502,8 @@ function applySample(sample, redraw = true) {
   const t = Date.parse(sample.ts.replace(" ", "T"));
   co2Chart.push(t, sample.co2, redraw);
   if (modalChart) modalChart.push(t, sample.co2, true);
+  tempChart.push(t, sample.temp, redraw);
   co2Spark.push(sample.co2, redraw);
-  tempSpark.push(sample.temp, redraw);
   rhSpark.push(sample.rh, redraw);
 }
 
@@ -551,15 +561,15 @@ function updateVent() {
   } else if (live) {
     if (co2 < 1000) {
       action = "无需通风";
-      note = `当前 ${co2} ppm，低于 1000，保持现状`;
+      note = "低于 1000，保持现状";
       level = "ok";
     } else if (co2 < 2000) {
       action = "建议开窗";
-      note = `当前 ${co2} ppm，课间开窗 5 分钟，优先对侧穿堂`;
+      note = "课间开窗 5 分钟，优先对侧穿堂";
       level = "warn";
     } else {
       action = "立即开窗";
-      note = `当前 ${co2} ppm，已超 2000，尽快形成穿堂风`;
+      note = "已超 2000，尽快形成穿堂风";
       level = "alert";
     }
   }
@@ -594,6 +604,7 @@ function renderValues(sample, silent) {
     el.rh.textContent = format(sample.rh);
     if (!silent) pulse(el.rh);
   }
+  if (sample.temp !== null) el.tempMeta.textContent = `${format(sample.temp)} ℃`;
 
   updateBadge();
   updateDot();
@@ -616,6 +627,7 @@ window.vm = {
     el.sourceName.textContent = info.name || "—";
     el.metaSource.textContent = `${info.kind === "serial" ? "串口" : "回放"} · ${info.name || "—"}`;
     el.metaSource.classList.add("accent");
+    el.metaAux.textContent = info.aux_port ? `已预留 · ${info.aux_port}` : "未配置";
 
     if (info.simulated) {
       el.simBanner.style.display = "flex";
@@ -646,11 +658,13 @@ window.vm = {
     renderValues(samples[samples.length - 1], true);
     co2Chart.progress = 0;
     co2Chart.draw();
+    tempChart.progress = 0;
+    tempChart.draw();
     gsap.delayedCall(0.55, () => {
       co2Chart.reveal();
+      tempChart.reveal();
     });
     co2Spark.draw();
-    tempSpark.draw();
     rhSpark.draw();
   },
 
@@ -701,8 +715,9 @@ el.range.addEventListener("click", (event) => {
   const hours = Number(button.dataset.hours);
   el.co2Sub.textContent = `最近 ${hours} 小时`;
   co2Chart.setHours(hours);
+  tempChart.setHours(hours);
   gsap.fromTo(
-    $("co2Chart"),
+    [$("co2Chart"), $("tempChart")],
     { opacity: 0.35 },
     { opacity: 1, duration: 0.3, ease: "power2.out" }
   );
@@ -728,7 +743,7 @@ const DETAILS = {
     decimals: 1,
     color: COLORS.amber,
     value: () => state.temp,
-    values: () => tempSpark.values.slice(),
+    values: () => tempChart.points.map((point) => point.v).filter((value) => value !== null),
   },
   rh: {
     title: "湿度",
@@ -742,24 +757,28 @@ const DETAILS = {
 
 function showOverlay() {
   el.overlay.classList.add("open");
+  document.querySelector(".app").classList.add("blurred");
   gsap.killTweensOf([el.overlay, el.modal]);
-  gsap.fromTo(el.overlay, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" });
+  gsap.set(el.modal, { willChange: "transform, opacity" });
+  gsap.fromTo(el.overlay, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: "power2.out" });
   gsap.fromTo(
     el.modal,
     { scale: 0.96, y: 12, opacity: 0 },
-    { scale: 1, y: 0, opacity: 1, duration: 0.4, ease: "power3.out" }
+    { scale: 1, y: 0, opacity: 1, duration: 0.32, ease: "power3.out" }
   );
 }
 
 function closeOverlay() {
   if (!el.overlay.classList.contains("open")) return;
+  document.querySelector(".app").classList.remove("blurred");
   gsap.killTweensOf([el.overlay, el.modal]);
-  gsap.to(el.modal, { scale: 0.97, y: 8, opacity: 0, duration: 0.18, ease: "power2.in" });
+  gsap.to(el.modal, { scale: 0.97, y: 8, opacity: 0, duration: 0.16, ease: "power2.in" });
   gsap.to(el.overlay, {
     opacity: 0,
-    duration: 0.2,
+    duration: 0.18,
     onComplete: () => {
       el.overlay.classList.remove("open");
+      gsap.set(el.modal, { clearProps: "willChange" });
       el.modalBody.innerHTML = "";
       if (modalChart) {
         modalChart.destroy();
@@ -801,9 +820,13 @@ function openKpiModal(kind) {
   el.modal.className = "modal modal--kpi";
   showOverlay();
 
-  modalSpark = new Spark($("modalSpark"), info.color);
-  values.forEach((value) => modalSpark.push(value, false));
-  modalSpark.draw();
+  gsap.delayedCall(0.12, () => {
+    const canvas = $("modalSpark");
+    if (!canvas) return;
+    modalSpark = new Spark(canvas, info.color);
+    values.forEach((value) => modalSpark.push(value, false));
+    modalSpark.draw();
+  });
 }
 
 function openChartModal() {
@@ -823,7 +846,7 @@ function openChartModal() {
   el.modal.className = "modal modal--chart";
   showOverlay();
 
-  gsap.delayedCall(0.06, () => {
+  gsap.delayedCall(0.24, () => {
     const canvas = $("modalChart");
     if (!canvas) return;
     const chart = new Chart(canvas, {
@@ -839,7 +862,7 @@ function openChartModal() {
     co2Chart.points.forEach((point) => chart.push(point.t, point.v, false));
     chart.progress = 0;
     chart.draw();
-    chart.reveal();
+    chart.reveal(0.5);
     modalChart = chart;
   });
 
@@ -935,6 +958,10 @@ async function bootstrap() {
   stream.addEventListener("status", (event) => {
     window.vm.setStatus(JSON.parse(event.data).status);
     setLink(true);
+  });
+  stream.addEventListener("stats", (event) => {
+    const payload = JSON.parse(event.data);
+    if (payload.stats) window.vm.setStats(payload.stats);
   });
 }
 

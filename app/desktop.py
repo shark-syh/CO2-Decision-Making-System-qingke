@@ -18,6 +18,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
 from app.island import Island
+from app.serial_source import SerialFeeder
 from app.server import (
     DataHub,
     ReplayFeeder,
@@ -54,6 +55,9 @@ def main(argv: list[str] | None = None) -> int:
         help="回放的 CSV",
     )
     parser.add_argument("--port", type=int, default=8765, help="本地端口，默认 8765；0=随机")
+    parser.add_argument("--serial", dest="serial_port", help="串口设备，如 COM5；给了就走串口")
+    parser.add_argument("--baud", type=int, default=115200, help="串口波特率，默认 115200")
+    parser.add_argument("--aux-port", help="为读写模块预留的串口（本轮只登记、不打开）")
     parser.add_argument("--interval", type=float, default=0.12, help="回放推进间隔秒")
     parser.add_argument("--preload", type=int, default=60, help="启动前灌入多少条历史")
     parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
@@ -62,25 +66,35 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--screenshot", type=Path, help="截一张浮层图后退出（自检用）")
     args = parser.parse_args(argv)
 
-    if not args.replay.is_file():
-        print(f"找不到回放文件：{args.replay}", file=sys.stderr)
-        return 2
+    samples = []
+    if args.serial_port:
+        source = {
+            "kind": "serial",
+            "name": args.serial_port,
+            "simulated": False,
+            "aux_port": args.aux_port or "",
+        }
+    else:
+        if not args.replay.is_file():
+            print(f"找不到回放文件：{args.replay}", file=sys.stderr)
+            return 2
+        samples = load_samples(args.replay)
+        if not samples:
+            print("回放文件里没有可解析的数据行", file=sys.stderr)
+            return 2
+        source = {
+            "kind": "replay",
+            "name": args.replay.name,
+            "simulated": args.simulated or is_simulated(args.replay),
+            "aux_port": args.aux_port or "",
+        }
 
-    samples = load_samples(args.replay)
-    if not samples:
-        print("回放文件里没有可解析的数据行", file=sys.stderr)
-        return 2
-
-    source = {
-        "kind": "replay",
-        "name": args.replay.name,
-        "simulated": args.simulated or is_simulated(args.replay),
-    }
     hub = DataHub(source)
 
-    preload = max(0, min(args.preload, len(samples)))
-    for sample in samples[:preload]:
-        hub.add_sample(sample)
+    if not args.serial_port:
+        preload = max(0, min(args.preload, len(samples)))
+        for sample in samples[:preload]:
+            hub.add_sample(sample)
 
     try:
         httpd, _, port = start_server(hub, args.port)
@@ -99,8 +113,16 @@ def main(argv: list[str] | None = None) -> int:
 
     ticker = StatusTicker(hub)
     ticker.start()
-    feeder = ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop)
+
+    if args.serial_port:
+        feeder = SerialFeeder(args.serial_port, hub, baudrate=args.baud)
+        print(f"串口：{args.serial_port}（{args.baud} 8N1，只读）")
+    else:
+        feeder = ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop)
     feeder.start()
+
+    if args.aux_port:
+        print(f"读写模块串口已预留：{args.aux_port}（未打开，等硬件协议）")
 
     print(f"网页：{url}")
     print("浮层：右键可退出")

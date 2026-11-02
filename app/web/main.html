@@ -47,16 +47,18 @@
           <div class="kpi-foot">阈值 <b>1000</b> 提醒 · <b>2000</b> 告警</div>
         </article>
 
-        <article class="card kpi" data-enter data-detail="temp">
-          <div class="kpi-head">
-            <span class="kpi-label">温度</span>
-            <span class="badge neutral">SHT31</span>
+        <article class="card vent-card" data-enter data-detail="chart">
+          <div class="vent-head">
+            <span class="kpi-label">开窗提示</span>
+            <span class="vent-pill" id="ventPill">待机</span>
           </div>
-          <div class="kpi-body">
-            <div class="kpi-value"><span id="temp">—</span><span class="unit">℃</span></div>
-            <canvas class="spark" id="tempSpark"></canvas>
+          <div class="vent-action" id="ventAction">等待数据</div>
+          <div class="vent-note" id="ventNote">—</div>
+          <div class="vent-meter">
+            <div class="vent-fill" id="ventFill"></div>
+            <div class="vent-mark" id="ventMark"></div>
           </div>
-          <div class="kpi-foot">精度 ±0.3 ℃ · 1 位小数</div>
+          <div class="vent-scale"><span>0</span><span>1000</span><span>2000</span><span>3000</span></div>
         </article>
 
         <article class="card kpi" data-enter data-detail="rh">
@@ -112,22 +114,23 @@
             <div><dt>数据源</dt><dd id="metaSource">—</dd></div>
             <div><dt>今日样本</dt><dd id="metaCount">0</dd></div>
             <div><dt>坏行</dt><dd id="metaBad">0</dd></div>
+            <div><dt>读写模块</dt><dd id="metaAux">未配置</dd></div>
             <div><dt>协议</dt><dd>v1.0</dd></div>
           </dl>
         </section>
 
-        <section class="card vent-card">
+        <section class="card temp-card" data-detail="temp">
           <div class="card-head">
-            <div class="card-title">开窗提示</div>
-            <span class="vent-pill" id="ventPill">待机</span>
+            <div class="titles">
+              <div class="card-title">温度</div>
+              <div class="card-sub" id="tempMeta">—</div>
+            </div>
+            <span class="badge neutral">SHT31</span>
           </div>
-          <div class="vent-action" id="ventAction">等待数据</div>
-          <div class="vent-note" id="ventNote">—</div>
-          <div class="vent-meter">
-            <div class="vent-fill" id="ventFill"></div>
-            <div class="vent-mark" id="ventMark"></div>
+          <div class="temp-value"><span id="temp">—</span><span class="unit">℃</span></div>
+          <div class="chart-wrap small">
+            <canvas id="tempChart"></canvas>
           </div>
-          <div class="vent-scale"><span>0</span><span>1000</span><span>2000</span><span>3000</span></div>
         </section>
       </aside>
     </main>

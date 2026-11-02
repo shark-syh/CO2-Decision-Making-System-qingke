@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from app.protocol import Sample
+from app.serial_source import SerialFeeder
 from app.server import DataHub, is_simulated, load_samples, start_server
 
 SOURCE = {"kind": "replay", "name": "good_2h.csv", "simulated": True}
@@ -143,3 +145,69 @@ def test_load_samples_reads_fixture() -> None:
     assert len(samples) == 120
     assert samples[0].seq == 1
     assert samples[-1].seq == 120
+
+
+def test_ingest_line_adds_sample(hub_server) -> None:
+    hub, _ = hub_server
+    hub.ingest_line("2026-11-03 08:00:00,612,21.4,48.2,1")
+    payload = hub.snapshot()
+    assert len(payload["samples"]) == 1
+    assert payload["status"]["state"] == "LIVE"
+
+
+def test_ingest_bad_line_counts(hub_server) -> None:
+    hub, _ = hub_server
+    hub.ingest_line("2026-11-03 08:00:00,612,21.4,48.2")
+    assert hub.bad_rows == 1
+    assert hub.snapshot()["stats"]["bad_rows"] == 1
+
+
+def test_ingest_error_line_then_recovery(hub_server) -> None:
+    hub, _ = hub_server
+    hub.ingest_line("2026-11-03 08:00:00,612,21.4,48.2,1")
+    hub.ingest_line("# ERR code=SD_INIT")
+    assert hub.snapshot()["status"]["state"] == "ERROR"
+
+    hub.ingest_line("2026-11-03 08:01:00,620,21.4,48.1,2")
+    assert hub.snapshot()["status"]["state"] == "LIVE"
+
+
+def test_aux_port_is_reserved_and_visible() -> None:
+    hub = DataHub({"kind": "serial", "name": "COM5", "simulated": False, "aux_port": "COM7"})
+    assert hub.snapshot()["source"]["aux_port"] == "COM7"
+
+
+class FakeSerial:
+    def __init__(self, lines: list[bytes]) -> None:
+        self.lines = list(lines)
+        self.closed = False
+
+    def readline(self) -> bytes:
+        return self.lines.pop(0) if self.lines else b""
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def test_serial_feeder_ingests_and_stops() -> None:
+    hub = DataHub({"kind": "serial", "name": "FAKE", "simulated": False, "aux_port": ""})
+    device = FakeSerial(
+        [
+            b"2026-11-03 08:00:00,612,21.4,48.2,1\n",
+            b"# ERR code=SD_INIT\n",
+        ]
+    )
+    feeder = SerialFeeder("FAKE", hub, opener=lambda: device, idle_sleep=0.005, reconnect=0.05)
+    feeder.start()
+
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and not hub.snapshot()["samples"]:
+        time.sleep(0.01)
+
+    feeder.stopped.set()
+    feeder.join(1)
+
+    assert not feeder.is_alive()
+    assert len(hub.snapshot()["samples"]) == 1
+    assert hub.snapshot()["status"]["state"] == "ERROR"
+    assert device.closed

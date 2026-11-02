@@ -20,6 +20,7 @@ python -m pytest -q                                  # 契约测试
 
 python -m app.desktop                                # 浮层 + 浏览器（默认回放样例）
 python -m app.server --open                          # 只起网页，不开浮层
+python -m app.desktop --serial COM5 --aux-port COM6   # 硬件到货后：主串口 + 预留读写口
 
 python tools/check_csv.py tests/fixtures/good_24h.csv --no-file
 python tools/sim_device.py --out logs/SIM_today.csv --hours 24
@@ -49,6 +50,17 @@ python tools/monitor.py --list                       # 到货后：python tools/
 |---|---|
 | P0 协议冻结 + 骨架 + 样例 | 完成（tag `v0.1`） |
 | P1 解析与校验核心 | 完成（tag `v0.2`） |
-| P2 阶段 1 页面 | 网页端跑通（回放 + SSE + 图表）；串口、设置待接 |
+| P2 阶段 1 页面 | 网页端跑通（回放 + 串口 + SSE）；设置与镜像日志待接 |
 | P3 单 exe | 未开始 |
 | P4 浮层 | 基础版完成（显示 + 置顶 + 不夺焦），交互暂缓 |
+
+## 串口与预留
+
+| 参数 | 作用 |
+|---|---|
+| `--serial COM5` | 主数据串口，只读，拔插后每 2 s 自动重连 |
+| `--baud 115200` | 波特率，默认 115200 8N1 |
+| `--aux-port COM6` | 为"读写模块"预留的串口：只登记、不打开，状态面板显示"已预留" |
+
+主串口收到 `# ERR code=...` 会把状态切到异常，收到下一条合法数据自动恢复；
+坏行计入"坏行"并广播给页面。协议仍以 `docs/protocol-v1.0.md` 为准。

@@ -424,6 +424,11 @@ body::before {
   margin-top: 10px;
 }
 
+.chart-wrap.small {
+  min-height: 140px;
+  margin-top: 6px;
+}
+
 canvas {
   display: block;
   width: 100%;
@@ -525,12 +530,17 @@ canvas {
 .meta dd.accent { color: var(--text); }
 
 .vent-card {
-  flex: 1;
-  min-height: 0;
-  padding: 18px 20px 16px;
+  min-height: 150px;
+  padding: 16px 20px 14px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
+}
+
+.vent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .vent-pill {
@@ -550,9 +560,9 @@ canvas {
 .vent-pill.alert { color: var(--red); background: rgba(255, 69, 58, 0.1); border-color: rgba(255, 69, 58, 0.26); }
 
 .vent-action {
-  font-size: 26px;
+  font-size: 30px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--muted);
   transition: color 0.3s ease;
 }
@@ -563,9 +573,11 @@ canvas {
 
 .vent-note {
   font-size: 11px;
-  line-height: 1.6;
+  line-height: 1.5;
   color: var(--muted);
-  min-height: 34px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .vent-meter {
@@ -604,6 +616,37 @@ canvas {
   font-family: var(--mono);
   font-size: 9px;
   color: var(--dim);
+}
+
+.temp-card {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 20px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.temp-card .badge {
+  margin-left: auto;
+}
+
+.temp-value {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 42px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+
+.temp-value .unit {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+  letter-spacing: 0;
 }
 
 /* ---------------- 底栏 ---------------- */
@@ -666,7 +709,10 @@ canvas {
   .status-card { padding: 14px 18px 10px; }
   .meta div { padding: 6px 0; }
   .vent-card { padding: 14px 18px 12px; }
-  .vent-action { font-size: 22px; }
+  .vent-action { font-size: 24px; }
+  .temp-card { padding: 14px 18px 12px; }
+  .temp-value { font-size: 36px; }
+  .chart-wrap.small { min-height: 110px; }
 }
 
 /* ---------------- 放大查看 ---------------- */
@@ -684,10 +730,16 @@ canvas {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(4, 5, 7, 0.52);
-  backdrop-filter: blur(18px) saturate(120%);
-  -webkit-backdrop-filter: blur(18px) saturate(120%);
+  background: rgba(4, 5, 7, 0.58);
   opacity: 0;
+}
+
+.app {
+  transition: none;
+}
+
+.app.blurred {
+  filter: blur(14px) brightness(0.62);
 }
 
 .overlay.open { display: flex; }
