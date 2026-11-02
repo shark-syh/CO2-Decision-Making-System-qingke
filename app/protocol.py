@@ -217,6 +217,15 @@ def date_from_filename(filename: str | Path) -> date | None:
         return None
 
 
+ERR_LINE_RE = re.compile(r"^#\s*ERR\s+code=([A-Z][A-Z0-9_]*)\s*$")
+
+
+def error_code(comment: str) -> str | None:
+    """从 ``# ERR code=XXX`` 调试行里取错误码；不是这种行就返回 None。"""
+    match = ERR_LINE_RE.match(comment.strip())
+    return match.group(1) if match else None
+
+
 class StreamChecker:
     """逐行喂入，负责需要上下文的规则：R3、R4、R8、R11、R12。
 

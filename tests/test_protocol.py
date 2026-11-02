@@ -15,6 +15,7 @@ from app.protocol import (
     StreamChecker,
     check_path,
     date_from_filename,
+    error_code,
     parse_line,
 )
 
@@ -150,6 +151,14 @@ def test_date_from_filename() -> None:
     assert str(date_from_filename("20261103_bad_ts_date.csv")) == "2026-11-03"
     assert date_from_filename("good_2h.csv") is None
     assert date_from_filename("20261399.csv") is None
+
+
+def test_error_code_from_comment() -> None:
+    assert error_code("# ERR code=SD_INIT") == "SD_INIT"
+    assert error_code("# ERR code=CO2_TIMEOUT\n") == "CO2_TIMEOUT"
+    assert error_code("# ERR code=bad code") is None
+    assert error_code("# fw=v0.1,boot=2026-11-03 07:58:12,dev=ESP32-S3-N16R8") is None
+    assert error_code("# SD OK, I2C: 0x44 0x68") is None
 
 
 # ---------------------------------------------------------------- 上下文规则

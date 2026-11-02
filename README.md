@@ -14,8 +14,12 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 
-python -m pytest -q                      # 样例与契约测试
-python tests/fixtures/build_fixtures.py  # 重新生成 12 个样例（确定性）
+python -m pytest -q                                  # 契约测试
+python tests/fixtures/build_fixtures.py              # 重新生成 12 个样例（确定性）
+
+python tools/check_csv.py tests/fixtures/good_24h.csv --no-file
+python tools/sim_device.py --out logs/SIM_today.csv --hours 24
+python tools/monitor.py --list                       # 到货后：python tools/monitor.py COM5
 ```
 
 ## 目录
@@ -33,8 +37,8 @@ python tests/fixtures/build_fixtures.py  # 重新生成 12 个样例（确定性
 
 | 阶段 | 状态 |
 |---|---|
-| P0 协议冻结 + 骨架 + 样例 | 完成 |
-| P1 解析与校验核心 | 下一步 |
-| P2 阶段 1 页面 | 未开始 |
+| P0 协议冻结 + 骨架 + 样例 | 完成（tag `v0.1`） |
+| P1 解析与校验核心 | 完成（tag `v0.2`） |
+| P2 阶段 1 页面 | 下一步 |
 | P3 单 exe | 未开始 |
 | P4 浮层 | 未开始 |
