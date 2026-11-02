@@ -1,12 +1,16 @@
-/* 主窗：数据渲染 + 图表 + GSAP 入场。数据由 Python 通过 window.vm.* 推入。 */
+/* 主窗：暗色控制台。数据由 Python 通过 HTTP 快照 + SSE 推入。 */
 
 const COLORS = {
-  grid: "#EDF1F5",
-  axis: "#98A2B3",
-  ok: "#12B76A",
-  warn: "#F79009",
-  alert: "#F04438",
-  temp: "#F79009",
+  green: "#30d158",
+  greenSoft: "rgba(48, 209, 88, 0.22)",
+  amber: "#ffd60a",
+  amberSoft: "rgba(255, 214, 10, 0.2)",
+  red: "#ff453a",
+  redSoft: "rgba(255, 69, 58, 0.2)",
+  blue: "#0a84ff",
+  blueSoft: "rgba(10, 132, 255, 0.2)",
+  grid: "rgba(255, 255, 255, 0.06)",
+  axis: "#6b7280",
 };
 
 const $ = (id) => document.getElementById(id);
@@ -16,14 +20,22 @@ const el = {
   sourceKind: $("sourceKind"),
   sourceName: $("sourceName"),
   statusDot: $("statusDot"),
+  statusDot2: $("statusDot2"),
   statusLabel: $("statusLabel"),
+  statusLabel2: $("statusLabel2"),
   statusDetail: $("statusDetail"),
+  statusAge: $("statusAge"),
+  livePill: $("livePill"),
   simBanner: $("simBanner"),
   co2: $("co2"),
   temp: $("temp"),
   rh: $("rh"),
   co2Badge: $("co2Badge"),
+  co2Sub: $("co2Sub"),
   tempMeta: $("tempMeta"),
+  metaSource: $("metaSource"),
+  metaCount: $("metaCount"),
+  metaBad: $("metaBad"),
   lastUpdate: $("lastUpdate"),
   todayCount: $("todayCount"),
   badRows: $("badRows"),
@@ -39,9 +51,60 @@ const state = {
   bad: 0,
   lastAt: 0,
   status: null,
+  alertLevel: "",
 };
 
-/* ------------------------------------------------------------------ 图表 */
+/* ------------------------------------------------------------------ 工具 */
+
+const format = (value, decimals = 1) =>
+  value === null || value === undefined ? "—" : Number(value).toFixed(decimals);
+
+const levelOf = (co2) => {
+  if (co2 === null || co2 === undefined) return null;
+  if (co2 >= 2000) return "alert";
+  if (co2 >= 1000) return "warn";
+  return "ok";
+};
+
+const LEVEL_TEXT = { ok: "正常", warn: "提醒", alert: "告警" };
+
+const STATE_PILL = {
+  LIVE: ["LIVE", "ok"],
+  WAITING: ["WAIT", "idle"],
+  STALE: ["STALE", "warn"],
+  OFFLINE: ["OFFLINE", "alert"],
+  ERROR: ["ERROR", "alert"],
+  NO_SOURCE: ["IDLE", "idle"],
+};
+
+function pulse(node) {
+  if (!node) return;
+  gsap.fromTo(node, { scale: 1.03 }, { scale: 1, duration: 0.18, ease: "power2.out", overwrite: true });
+}
+
+function niceStep(range, target = 4) {
+  const raw = range / Math.max(1, target);
+  const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
+  const normalized = raw / magnitude;
+  let step;
+  if (normalized <= 1) step = 1;
+  else if (normalized <= 2) step = 2;
+  else if (normalized <= 5) step = 5;
+  else step = 10;
+  return step * magnitude;
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* ------------------------------------------------------------------ 主图 */
 
 class Chart {
   constructor(canvas, options) {
@@ -49,13 +112,15 @@ class Chart {
     this.ctx = canvas.getContext("2d");
     this.options = Object.assign(
       {
-        color: COLORS.ok,
+        color: COLORS.green,
+        color2: "#64d2ff",
+        fill: COLORS.greenSoft,
         min: null,
-        max: null,
+        minTop: null,
         thresholds: [],
         hours: 2,
         decimals: 0,
-        unit: "",
+        area: true,
       },
       options
     );
@@ -101,7 +166,7 @@ class Chart {
     if (this.progress >= 1) return;
     gsap.to(this, {
       progress: 1,
-      duration: 1.0,
+      duration: 1.1,
       ease: "power2.out",
       onUpdate: () => this.draw(),
     });
@@ -113,196 +178,282 @@ class Chart {
     if (!width || !height) return;
 
     const padL = 46;
-    const padR = 12;
-    const padT = 10;
-    const padB = 22;
+    const padR = 16;
+    const padT = 14;
+    const padB = 26;
     const plotW = width - padL - padR;
     const plotH = height - padT - padB;
-    if (plotW <= 4 || plotH <= 4) return;
+    if (plotW <= 10 || plotH <= 10) return;
 
     const t1 = this.lastTime();
-    const t0 = t1 - this.options.hours * 3600 * 1000;
-    const visible = this.points;
+    let t0 = t1 - this.options.hours * 3600 * 1000;
+    if (this.points.length && this.points[0].t > t0) t0 = this.points[0].t;
+    if (t1 - t0 < 60 * 1000) t0 = t1 - 60 * 1000;
 
-    let values = visible.filter((p) => p.v !== null).map((p) => p.v);
     let yMin = this.options.min;
-    let yMax = this.options.max;
+    let yMax = null;
+    const values = this.points.filter((p) => p.v !== null).map((p) => p.v);
     if (values.length) {
       const lo = Math.min(...values);
       const hi = Math.max(...values);
-      if (yMin === null) yMin = lo - 1;
-      if (yMax === null) yMax = hi + 1;
+      const pad = Math.max(1, (hi - lo) * 0.18);
+      if (yMin === null) yMin = lo - pad;
+      yMax = hi + pad;
+      if (this.options.minTop !== null) yMax = Math.max(this.options.minTop, yMax);
+    } else {
+      if (yMin === null) yMin = 0;
+      yMax = yMin + 1;
     }
-    if (yMin === null) yMin = 0;
-    if (yMax === null) yMax = yMin + 1;
     if (yMax <= yMin) yMax = yMin + 1;
 
     const xOf = (t) => padL + ((t - t0) / (t1 - t0)) * plotW;
     const yOf = (v) => padT + (1 - (v - yMin) / (yMax - yMin)) * plotH;
 
-    // 横向网格 + y 轴刻度
-    ctx.font = '11px "Microsoft YaHei UI", "Segoe UI", sans-serif';
+    // 网格与 Y 轴刻度
+    const step = niceStep(yMax - yMin, 4);
+    const firstTick = Math.ceil(yMin / step) * step;
+    ctx.font = '11px "Cascadia Mono", Consolas, monospace';
     ctx.textBaseline = "middle";
-    for (let i = 0; i <= 3; i += 1) {
-      const y = padT + (plotH * i) / 3;
-      const value = yMax - ((yMax - yMin) * i) / 3;
+    for (let tick = firstTick; tick <= yMax + 1e-9; tick += step) {
+      const y = Math.round(yOf(tick)) + 0.5;
+      if (y < padT - 1 || y > padT + plotH + 1) continue;
       ctx.beginPath();
       ctx.strokeStyle = COLORS.grid;
       ctx.lineWidth = 1;
-      ctx.moveTo(padL, Math.round(y) + 0.5);
-      ctx.lineTo(padL + plotW, Math.round(y) + 0.5);
+      ctx.moveTo(padL, y);
+      ctx.lineTo(padL + plotW, y);
       ctx.stroke();
 
       ctx.fillStyle = COLORS.axis;
       ctx.textAlign = "right";
-      ctx.fillText(value.toFixed(this.options.decimals), padL - 8, y);
+      ctx.fillText(tick.toFixed(this.options.decimals), padL - 10, y);
     }
 
-    // 时间刻度
-    ctx.textAlign = "center";
+    // 时间刻度（左右两端贴边对齐，避免被裁）
     ctx.fillStyle = COLORS.axis;
+    ctx.font = '11px "Cascadia Mono", Consolas, monospace';
     for (let i = 0; i <= 2; i += 1) {
       const t = t0 + ((t1 - t0) * i) / 2;
-      const x = padL + (plotW * i) / 2;
       const d = new Date(t);
       const label = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-      ctx.fillText(label, x, height - 9);
+      ctx.textAlign = i === 0 ? "left" : i === 2 ? "right" : "center";
+      const x = i === 0 ? padL : i === 2 ? padL + plotW : padL + plotW / 2;
+      ctx.fillText(label, x, height - 8);
     }
 
-    // 阈值线
+    // 阈值线 + 右侧胶囊标签
     this.options.thresholds.forEach((threshold) => {
-      const color = threshold >= 2000 ? COLORS.alert : COLORS.warn;
+      if (threshold < yMin || threshold > yMax) return;
+      const color = threshold >= 2000 ? COLORS.red : COLORS.amber;
       const y = yOf(threshold);
-      if (y < padT - 2 || y > padT + plotH + 2) return;
       ctx.save();
-      ctx.setLineDash([4, 4]);
+      ctx.setLineDash([3, 5]);
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.55;
+      ctx.globalAlpha = 0.5;
       ctx.beginPath();
       ctx.moveTo(padL, y);
       ctx.lineTo(padL + plotW, y);
       ctx.stroke();
       ctx.restore();
 
+      const text = String(threshold);
+      ctx.font = '10px "Cascadia Mono", Consolas, monospace';
+      const textWidth = ctx.measureText(text).width;
+      const boxW = textWidth + 12;
+      const boxX = padL + plotW - boxW - 2;
+      const boxY = Math.max(padT + 1, y - 18);
+
+      ctx.globalAlpha = 0.14;
       ctx.fillStyle = color;
-      ctx.textAlign = "left";
-      ctx.fillText(String(threshold), padL + 4, y - 7);
+      roundRect(ctx, boxX, boxY, boxW, 15, 4);
+      ctx.fill();
+      ctx.globalAlpha = 0.4;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.fillText(text, boxX + boxW / 2, boxY + 8);
     });
 
-    // 折线（null 断线）
-    const count = Math.max(0, Math.ceil(visible.length * this.progress));
-    ctx.strokeStyle = this.options.color;
-    ctx.lineWidth = 2;
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    let penDown = false;
+    // 折线 / 面积（null 处断开）
+    const count = Math.max(0, Math.ceil(this.points.length * this.progress));
+    const segments = [];
+    let current = [];
     for (let i = 0; i < count; i += 1) {
-      const point = visible[i];
+      const point = this.points[i];
       if (point.v === null) {
-        penDown = false;
-        continue;
-      }
-      const x = xOf(point.t);
-      const y = yOf(point.v);
-      if (!penDown) {
-        ctx.moveTo(x, y);
-        penDown = true;
+        if (current.length) segments.push(current);
+        current = [];
       } else {
-        ctx.lineTo(x, y);
+        current.push(point);
       }
     }
-    ctx.stroke();
+    if (current.length) segments.push(current);
 
-    // 最新点
-    const last = visible[visible.length - 1];
+    const gradient = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+    gradient.addColorStop(0, this.options.fill);
+    gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+    const lineGradient = ctx.createLinearGradient(padL, 0, padL + plotW, 0);
+    lineGradient.addColorStop(0, this.options.color);
+    lineGradient.addColorStop(1, this.options.color2);
+
+    segments.forEach((segment) => {
+      if (this.options.area && segment.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(xOf(segment[0].t), padT + plotH);
+        segment.forEach((point) => ctx.lineTo(xOf(point.t), yOf(point.v)));
+        ctx.lineTo(xOf(segment[segment.length - 1].t), padT + plotH);
+        ctx.closePath();
+        ctx.fillStyle = gradient;
+        ctx.fill();
+      }
+
+      if (segment.length === 1) {
+        ctx.beginPath();
+        ctx.fillStyle = this.options.color;
+        ctx.arc(xOf(segment[0].t), yOf(segment[0].v), 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+
+      ctx.beginPath();
+      segment.forEach((point, index) => {
+        const x = xOf(point.t);
+        const y = yOf(point.v);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = lineGradient;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.save();
+      ctx.shadowColor = this.options.color;
+      ctx.shadowBlur = 14;
+      ctx.globalAlpha = 0.85;
+      ctx.stroke();
+      ctx.restore();
+      ctx.stroke();
+    });
+
+    // 最新点：光晕 + 实心 + 白芯
+    const last = this.points[this.points.length - 1];
     if (this.progress >= 1 && last && last.v !== null) {
       const x = xOf(last.t);
       const y = yOf(last.v);
       ctx.beginPath();
       ctx.fillStyle = this.options.color;
-      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.globalAlpha = 0.16;
+      ctx.arc(x, y, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.fillStyle = this.options.color;
+      ctx.arc(x, y, 3.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.fillStyle = "#fff";
-      ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b0c0f";
+      ctx.arc(x, y, 1.2, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 }
 
+/* ------------------------------------------------------------------ 迷你曲线 */
+
+class Spark {
+  constructor(canvas, color) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext("2d");
+    this.color = color;
+    this.values = [];
+    this.width = 0;
+    this.height = 0;
+    new ResizeObserver(() => this.resize()).observe(canvas);
+    this.resize();
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    this.width = Math.max(20, rect.width);
+    this.height = Math.max(12, rect.height);
+    this.canvas.width = Math.round(this.width * dpr);
+    this.canvas.height = Math.round(this.height * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.draw();
+  }
+
+  push(value) {
+    if (value === null || value === undefined) return;
+    this.values.push(Number(value));
+    while (this.values.length > 48) this.values.shift();
+    this.draw();
+  }
+
+  draw() {
+    const { ctx, width, height } = this;
+    ctx.clearRect(0, 0, width, height);
+    if (!this.values.length) return;
+
+    const lo = Math.min(...this.values);
+    const hi = Math.max(...this.values);
+    const span = hi - lo || 1;
+    const xOf = (i) => (i / Math.max(1, this.values.length - 1)) * (width - 2) + 1;
+    const yOf = (v) => height - 3 - ((v - lo) / span) * (height - 6);
+
+    ctx.beginPath();
+    this.values.forEach((value, index) => {
+      const x = xOf(index);
+      const y = yOf(value);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.globalAlpha = 0.9;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    const lastX = xOf(this.values.length - 1);
+    const lastY = yOf(this.values[this.values.length - 1]);
+    ctx.beginPath();
+    ctx.fillStyle = this.color;
+    ctx.arc(lastX, lastY, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/* ------------------------------------------------------------------ 初始化 */
+
 const co2Chart = new Chart($("co2Chart"), {
-  color: COLORS.ok,
+  color: COLORS.green,
+  color2: "#64d2ff",
+  fill: COLORS.greenSoft,
   min: 400,
+  minTop: 1200,
   thresholds: [1000, 2000],
   decimals: 0,
   hours: 2,
 });
 
 const tempChart = new Chart($("tempChart"), {
-  color: COLORS.temp,
+  color: COLORS.amber,
+  color2: "#ff9f0a",
+  fill: COLORS.amberSoft,
   decimals: 1,
   hours: 2,
+  area: true,
 });
 
-/* ------------------------------------------------------------------ 渲染 */
-
-const format = (value, decimals = 1) =>
-  value === null || value === undefined ? "—" : Number(value).toFixed(decimals);
-
-const levelOf = (co2) => {
-  if (co2 === null || co2 === undefined) return null;
-  if (co2 >= 2000) return "alert";
-  if (co2 >= 1000) return "warn";
-  return "ok";
-};
-
-const LEVEL_TEXT = { ok: "正常", warn: "提醒", alert: "告警" };
-
-function pulse(node) {
-  if (!node) return;
-  gsap.fromTo(
-    node,
-    { scale: 1.05 },
-    { scale: 1, duration: 0.18, ease: "power2.out", overwrite: true }
-  );
-}
-
-function updateBadge() {
-  const level = levelOf(state.co2);
-  el.co2Badge.textContent = level ? LEVEL_TEXT[level] : "—";
-  el.co2Badge.className = `kpi-badge ${level || ""}`;
-}
-
-function updateDot() {
-  let level = "";
-  if (state.status) {
-    if (state.status.state === "LIVE") level = levelOf(state.co2) || "";
-    else if (state.status.state === "WAITING" || state.status.state === "NO_SOURCE") level = "";
-    else if (state.status.state === "STALE") level = "warn";
-    else level = "alert";
-  }
-  el.statusDot.className = `dot ${level}`;
-}
-
-function updateFooter() {
-  el.todayCount.textContent = `今日 ${state.count} 条`;
-  el.badRows.textContent = `坏行 ${state.bad}`;
-  if (!state.lastAt) {
-    el.lastUpdate.textContent = "最后更新 —";
-    return;
-  }
-  const seconds = Math.max(0, Math.round((performance.now() - state.lastAt) / 1000));
-  el.lastUpdate.textContent = `最后更新 ${seconds} 秒前`;
-}
-
-setInterval(() => {
-  const now = new Date();
-  el.clock.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
-    .map((v) => String(v).padStart(2, "0"))
-    .join(":");
-  updateFooter();
-}, 1000);
+const co2Spark = new Spark($("co2Spark"), COLORS.green);
+const tempSpark = new Spark($("tempSpark"), COLORS.amber);
+const rhSpark = new Spark($("rhSpark"), COLORS.blue);
 
 /* ------------------------------------------------------------------ 渲染 */
 
@@ -316,6 +467,46 @@ function applySample(sample) {
   const t = Date.parse(sample.ts.replace(" ", "T"));
   co2Chart.push(t, sample.co2);
   tempChart.push(t, sample.temp);
+  co2Spark.push(sample.co2);
+  tempSpark.push(sample.temp);
+  rhSpark.push(sample.rh);
+}
+
+function updateBadge() {
+  const level = levelOf(state.co2);
+  el.co2Badge.textContent = level ? LEVEL_TEXT[level] : "—";
+  el.co2Badge.className = `badge ${level || ""}`;
+}
+
+function updateDot() {
+  let level = "";
+  const status = state.status;
+  if (status) {
+    if (status.state === "LIVE") level = levelOf(state.co2) || "";
+    else if (status.state === "WAITING" || status.state === "NO_SOURCE") level = "";
+    else if (status.state === "STALE") level = "warn";
+    else level = "alert";
+  }
+  el.statusDot.className = `dot ${level}`;
+  el.statusDot2.className = `dot lg ${level}`;
+}
+
+function updateMeta() {
+  el.metaCount.textContent = String(state.count);
+  el.metaBad.textContent = String(state.bad);
+  el.todayCount.textContent = `今日 ${state.count} 条`;
+  el.badRows.textContent = `坏行 ${state.bad}`;
+}
+
+function updateFooter() {
+  updateMeta();
+  if (!state.lastAt) {
+    el.lastUpdate.textContent = "最后更新 —";
+    return;
+  }
+  const seconds = Math.max(0, Math.round((performance.now() - state.lastAt) / 1000));
+  el.lastUpdate.textContent = `最后更新 ${seconds} 秒前`;
+  el.statusAge.textContent = `${seconds} 秒前`;
 }
 
 function renderValues(sample, silent) {
@@ -345,15 +536,19 @@ function setLink(ok) {
   el.linkState.className = ok ? "link ok" : "link warn";
 }
 
+/* ------------------------------------------------------------------ API */
+
 window.vm = {
   setSource(info) {
     el.sourceKind.textContent = info.kind === "serial" ? "串口" : "回放";
-    el.sourceKind.className = `source-kind ${info.kind}`;
+    el.sourceKind.className = `chip ${info.kind}`;
     el.sourceName.textContent = info.name || "—";
+    el.metaSource.textContent = `${info.kind === "serial" ? "串口" : "回放"} · ${info.name || "—"}`;
+    el.metaSource.classList.add("accent");
 
     if (info.simulated) {
       el.simBanner.style.display = "flex";
-      gsap.to(el.simBanner, { height: 32, opacity: 1, duration: 0.3, ease: "power2.out" });
+      gsap.to(el.simBanner, { height: 30, opacity: 1, duration: 0.35, ease: "power2.out" });
     } else {
       gsap.to(el.simBanner, {
         height: 0,
@@ -388,17 +583,83 @@ window.vm = {
   setStatus(status) {
     state.status = status;
     el.statusLabel.textContent = status.label;
+    el.statusLabel2.textContent = status.label;
     el.statusDetail.textContent = status.detail || "";
+
+    const pill = STATE_PILL[status.state] || ["IDLE", "idle"];
+    el.livePill.innerHTML = `<i></i>${pill[0]}`;
+    el.livePill.className = `live-pill ${pill[1]}`;
+
+    const level =
+      status.state === "LIVE"
+        ? levelOf(state.co2) || ""
+        : status.state === "STALE"
+        ? "warn"
+        : status.state === "WAITING" || status.state === "NO_SOURCE"
+        ? ""
+        : "alert";
+
+    if (level === "alert" && state.alertLevel !== "alert") {
+      gsap.fromTo(
+        [el.statusDot2, el.livePill],
+        { scale: 1 },
+        { scale: 1.12, duration: 0.35, yoyo: true, repeat: 1, ease: "sine.inOut" }
+      );
+    }
+    state.alertLevel = level;
+
     updateDot();
+    updateFooter();
   },
 
   setStats(stats) {
     if (typeof stats.bad_rows === "number") state.bad = stats.bad_rows;
-    updateFooter();
+    updateMeta();
   },
 };
 
-/* ------------------------------------------------------------------ 数据接入 */
+/* ------------------------------------------------------------------ 交互 */
+
+el.range.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-hours]");
+  if (!button) return;
+  el.range.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === button));
+  const hours = Number(button.dataset.hours);
+  el.co2Sub.textContent = `最近 ${hours} 小时`;
+  co2Chart.setHours(hours);
+  tempChart.setHours(hours);
+});
+
+setInterval(() => {
+  const now = new Date();
+  el.clock.textContent = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map((v) => String(v).padStart(2, "0"))
+    .join(":");
+  updateFooter();
+}, 1000);
+
+/* ------------------------------------------------------------------ 入场 */
+
+gsap.set("#topbar", { opacity: 0, y: -10 });
+gsap.set("[data-enter]", { opacity: 0, y: 22 });
+
+gsap
+  .timeline({ defaults: { ease: "power3.out" } })
+  .to("#topbar", { opacity: 1, y: 0, duration: 0.5 }, 0)
+  .to(
+    "[data-enter]",
+    {
+      opacity: 1,
+      y: 0,
+      duration: 0.6,
+      stagger: 0.07,
+      clearProps: "transform,opacity",
+    },
+    0.08
+  )
+  .from("#co2Chart", { opacity: 0, duration: 0.9, ease: "power2.out" }, 0.35);
+
+/* ------------------------------------------------------------------ 接入 */
 
 async function bootstrap() {
   try {
@@ -427,28 +688,5 @@ async function bootstrap() {
     setLink(true);
   });
 }
-
-/* ------------------------------------------------------------------ 交互 */
-
-el.range.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-hours]");
-  if (!button) return;
-  el.range.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === button));
-  const hours = Number(button.dataset.hours);
-  co2Chart.setHours(hours);
-  tempChart.setHours(hours);
-});
-
-/* ------------------------------------------------------------------ 入场 */
-
-gsap.set("#topbar", { opacity: 0 });
-gsap.set("[data-enter]", { opacity: 0, y: 16 });
-
-const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
-intro
-  .to("#topbar", { opacity: 1, duration: 0.3 }, 0)
-  .to("[data-enter]", { opacity: 1, y: 0, duration: 0.45, stagger: 0.06 }, 0.05);
-
-/* ------------------------------------------------------------------ 启动 */
 
 bootstrap();

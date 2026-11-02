@@ -38,7 +38,9 @@ BORDERS = {
 
 QSS = """
 #pill {
-    background: rgba(15, 18, 22, 235);
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                                stop:0 rgba(34, 37, 44, 235),
+                                stop:1 rgba(16, 18, 22, 242));
     border: 1px solid @border@;
     border-radius: 19px;
 }
