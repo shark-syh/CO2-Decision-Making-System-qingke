@@ -30,6 +30,9 @@ const el = {
   temp: $("temp"),
   rh: $("rh"),
   co2Badge: $("co2Badge"),
+  co2Min: $("co2Min"),
+  co2Avg: $("co2Avg"),
+  co2Max: $("co2Max"),
   co2Sub: $("co2Sub"),
   metaSource: $("metaSource"),
   metaCount: $("metaCount"),
@@ -490,7 +493,6 @@ const tempChart = new Chart($("tempChart"), {
   padBottom: 22,
 });
 
-const co2Spark = new Spark($("co2Spark"), COLORS.green);
 const rhSpark = new Spark($("rhSpark"), COLORS.blue);
 
 /* ------------------------------------------------------------------ 渲染 */
@@ -506,8 +508,28 @@ function applySample(sample, redraw = true) {
   co2Chart.push(t, sample.co2, redraw);
   if (modalChart) modalChart.push(t, sample.co2, true);
   tempChart.push(t, sample.temp, redraw);
-  co2Spark.push(sample.co2, redraw);
   rhSpark.push(sample.rh, redraw);
+}
+
+function updateCo2Stats() {
+  const values = co2Chart.points.map((point) => point.v).filter((value) => value !== null);
+  if (!values.length) {
+    el.co2Min.textContent = "—";
+    el.co2Avg.textContent = "—";
+    el.co2Max.textContent = "—";
+    return;
+  }
+  let min = Infinity;
+  let max = -Infinity;
+  let sum = 0;
+  values.forEach((value) => {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+    sum += value;
+  });
+  el.co2Min.textContent = String(min);
+  el.co2Avg.textContent = String(Math.round(sum / values.length));
+  el.co2Max.textContent = String(max);
 }
 
 function updateBadge() {
@@ -586,7 +608,9 @@ function updateVent() {
   el.ventPill.className = `vent-pill ${level}`;
 
   const pct =
-    !live || co2 === null || co2 === undefined ? 0 : Math.min(100, Math.max(0, (co2 / 3000) * 100));
+    !live || co2 === null || co2 === undefined
+      ? 0
+      : gsap.utils.clamp(0, 100, ((co2 - 400) / (5000 - 400)) * 100);
   el.ventFill.style.width = `${pct}%`;
   el.ventFill.style.background =
     level === "alert" ? COLORS.red : level === "warn" ? COLORS.amber : COLORS.green;
@@ -612,6 +636,7 @@ function renderValues(sample, silent) {
   updateDot();
   updateFooter();
   updateVent();
+  updateCo2Stats();
 }
 
 function setLink(ok) {
@@ -664,7 +689,6 @@ window.vm = {
     tempChart.draw();
     gsap.delayedCall(0.5, () => co2Chart.reveal(2.0, "power4.out"));
     gsap.delayedCall(0.72, () => tempChart.reveal(1.8, "power4.out"));
-    co2Spark.draw();
     rhSpark.draw();
   },
 
@@ -716,6 +740,7 @@ el.range.addEventListener("click", (event) => {
   el.co2Sub.textContent = `最近 ${hours} 小时`;
   co2Chart.setHours(hours);
   tempChart.setHours(hours);
+  updateCo2Stats();
   gsap.fromTo(
     [$("co2Chart"), $("tempChart")],
     { opacity: 0.35 },
@@ -908,28 +933,64 @@ setInterval(() => {
 
 /* ------------------------------------------------------------------ 入场 */
 
-gsap.set("#topbar, .kpi, .chart-card, .side > *", { willChange: "transform, opacity" });
+// 顺序按重要性，时长按卡片面积：越大越慢，避免大块内容"啪"地出现
+const ENTER_ORDER = [
+  { selector: '.kpi[data-detail="co2"]', rank: 0 },
+  { selector: ".vent-card", rank: 1 },
+  { selector: ".chart-card", rank: 2 },
+  { selector: ".status-card", rank: 3 },
+  { selector: '.kpi[data-detail="rh"]', rank: 4 },
+  { selector: ".temp-card", rank: 5 },
+];
 
 const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
+const touched = [];
 
-intro
-  .from("#topbar", { y: -14, opacity: 0, duration: 0.5 }, 0)
-  .from(".kpi", { y: 18, opacity: 0, duration: 0.6, stagger: 0.09 }, 0.06)
-  .from(".kpi .kpi-label", { y: 4, opacity: 0, duration: 0.35, stagger: 0.09 }, 0.14)
-  .from(".kpi .kpi-value", { y: 10, opacity: 0, duration: 0.6, stagger: 0.09 }, 0.2)
-  .from(".kpi .kpi-foot", { opacity: 0, duration: 0.45, stagger: 0.09 }, 0.32)
-  .from(".kpi .spark", { opacity: 0, duration: 0.55, stagger: 0.09 }, 0.42)
-  .from(".chart-card", { y: 24, opacity: 0, duration: 0.7 }, 0.28)
-  .from(".chart-card .card-head", { y: 6, opacity: 0, duration: 0.45 }, 0.44)
-  .from(".side > *", { x: 20, opacity: 0, duration: 0.6, stagger: 0.1 }, 0.36)
-  .from(".meta div", { y: 6, opacity: 0, duration: 0.35, stagger: 0.05 }, 0.6)
-  .from(".statusbar", { opacity: 0, duration: 0.4 }, 0.58)
-  .eventCallback("onComplete", () => {
-    gsap.set(
-      "#topbar, .kpi, .kpi-label, .kpi-value, .kpi-foot, .chart-card, .chart-card .card-head, .side > *, .meta div, .statusbar",
-      { clearProps: "transform,opacity,willChange" }
+intro.from("#topbar", { y: -14, opacity: 0, duration: 0.45 }, 0);
+intro.from(".statusbar", { opacity: 0, duration: 0.4 }, 0.12);
+
+ENTER_ORDER.forEach(({ selector, rank }) => {
+  const node = document.querySelector(selector);
+  if (!node) return;
+
+  const rect = node.getBoundingClientRect();
+  const area = Math.max(1, rect.width * rect.height);
+  const duration = gsap.utils.clamp(0.48, 0.95, 0.42 + area / 900000);
+  const start = 0.05 + rank * 0.055;
+
+  gsap.set(node, { willChange: "transform, opacity" });
+  intro.fromTo(
+    node,
+    { opacity: 0, y: 14 },
+    { opacity: 1, y: 0, duration, ease: "power3.out" },
+    start
+  );
+
+  const inner = node.querySelectorAll(
+    ".kpi-label, .kpi-value, .kpi-foot, .kpi-stats, .spark, .vent-action, .vent-note, .vent-scale, .card-title, .card-sub, .temp-inline"
+  );
+  if (inner.length) {
+    intro.fromTo(
+      inner,
+      { opacity: 0, y: 6 },
+      {
+        opacity: 1,
+        y: 0,
+        duration: gsap.utils.clamp(0.3, 0.6, 0.28 + area / 1600000),
+        stagger: 0.035,
+        ease: "power3.out",
+      },
+      start + Math.min(0.12, duration * 0.3)
     );
-  });
+  }
+
+  touched.push(node);
+  inner.forEach((item) => touched.push(item));
+});
+
+intro.eventCallback("onComplete", () => {
+  gsap.set(touched, { clearProps: "transform,opacity,willChange" });
+});
 
 /* ------------------------------------------------------------------ 接入 */
 

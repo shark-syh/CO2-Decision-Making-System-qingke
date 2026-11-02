@@ -316,6 +316,31 @@ body::before {
   opacity: 0.95;
 }
 
+.kpi-stats {
+  margin: 0 0 2px;
+  min-width: 104px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-stats div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 10px;
+  color: var(--dim);
+}
+
+.kpi-stats dd {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .kpi-foot {
   font-size: 11px;
   color: var(--dim);
@@ -591,6 +616,18 @@ canvas {
   overflow: visible;
 }
 
+.vent-tick {
+  position: absolute;
+  top: -2px;
+  width: 1px;
+  height: 10px;
+  background: rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+}
+
+.vent-tick.warn { background: rgba(255, 214, 10, 0.55); }
+.vent-tick.alert { background: rgba(255, 69, 58, 0.55); }
+
 .vent-fill {
   position: absolute;
   inset: 0 auto 0 0;
@@ -613,11 +650,26 @@ canvas {
 }
 
 .vent-scale {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: 13px;
   font-family: var(--mono);
   font-size: 9px;
   color: var(--dim);
+}
+
+.vent-scale span {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.vent-scale span:first-child {
+  transform: none;
+}
+
+.vent-scale span:last-child {
+  transform: translateX(-100%);
 }
 
 .temp-card {
