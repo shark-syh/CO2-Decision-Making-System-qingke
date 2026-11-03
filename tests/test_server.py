@@ -104,6 +104,18 @@ def test_path_traversal_is_blocked(hub_server) -> None:
     assert status in (404, 400)
 
 
+def test_subscriber_count_tracks_open_pages() -> None:
+    hub = DataHub(SOURCE)
+    first = hub.subscribe()
+    second = hub.subscribe()
+    assert hub.subscriber_count() == 2
+
+    hub.unsubscribe(first)
+    assert hub.subscriber_count() == 1
+    hub.unsubscribe(second)
+    assert hub.subscriber_count() == 0
+
+
 def test_sse_pushes_status_then_samples(hub_server) -> None:
     hub, port = hub_server
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)

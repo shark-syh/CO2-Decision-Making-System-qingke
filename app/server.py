@@ -146,6 +146,11 @@ class DataHub:
         with self._lock:
             self._subscribers.discard(channel)
 
+    def subscriber_count(self) -> int:
+        """当前打开的页面数（SSE 连接）；浮层据此判断网页是否还开着。"""
+        with self._lock:
+            return len(self._subscribers)
+
     def add_listener(self, callback) -> None:
         with self._lock:
             self._listeners.append(callback)
@@ -395,8 +400,9 @@ class HubHandler(BaseHTTPRequestHandler):
 
             while True:
                 try:
-                    event = channel.get(timeout=15)
+                    event = channel.get(timeout=1)
                 except queue.Empty:
+                    # 1 s 一次的 ping：网页关掉后能尽快发现，浮层才能跟着退出
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue

@@ -134,7 +134,7 @@ function swapText(node, text, { animate = true, minGap = 900, distance = 4, dura
 
   gsap.killTweensOf(node);
   gsap.to(node, {
-    opacity: 0.15,
+    opacity: 0.35,
     y: -distance * 0.6,
     duration: duration * 0.3,
     ease: "power2.in",
@@ -143,7 +143,7 @@ function swapText(node, text, { animate = true, minGap = 900, distance = 4, dura
       node.textContent = text;
       gsap.fromTo(
         node,
-        { opacity: 0.15, y: distance },
+        { opacity: 0.35, y: distance },
         {
           opacity: 1,
           y: 0,
@@ -770,9 +770,9 @@ function applySettings(settings) {
 }
 
 function renderValues(sample, silent) {
-  swapText(el.co2, format(sample.co2, 0), { animate: !silent, distance: 5 });
-  swapText(el.temp, format(sample.temp), { animate: !silent, distance: 3 });
-  swapText(el.rh, format(sample.rh), { animate: !silent, distance: 3 });
+  swapText(el.co2, format(sample.co2, 0), { animate: !silent, distance: 5, minGap: 2500 });
+  swapText(el.temp, format(sample.temp), { animate: !silent, distance: 3, minGap: 2500 });
+  swapText(el.rh, format(sample.rh), { animate: !silent, distance: 3, minGap: 2500 });
 
   updateBadge();
   updateDot();

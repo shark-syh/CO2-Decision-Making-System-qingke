@@ -22,6 +22,7 @@ from app import __version__
 from app.browser import open_url
 from app.config import load_settings, logs_dir
 from app.island import Island
+from app.pagewatch import PageWatcher
 from app.protocol import CheckResult, check_path as check_file
 from app.serial_source import SerialFeeder
 from app.server import (
@@ -236,7 +237,13 @@ def main(argv: list[str] | None = None) -> int:
     island = Island()
     bridge.sample.connect(island.update_sample)
     bridge.status.connect(island.update_status)
-    island.set_open_page_callback(lambda: open_url(url))
+    def open_dashboard() -> None:
+        # 页面已经开着就不要再开一个重复标签，否则关一个页面不会退出
+        if hub.subscriber_count() > 0:
+            return
+        open_url(url)
+
+    island.set_open_page_callback(open_dashboard)
     island.show()
     hub.broadcast_status()
 
@@ -254,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"读写模块串口已预留：{aux_port}（未打开，等硬件协议）")
 
     print(f"网页：{url}")
-    print("浮层：右键可退出")
+    print("浮层：点击打开网页，右键退出")
     if not args.no_browser:
         opened = open_url(url)
         if opened == "default":
@@ -264,6 +271,14 @@ def main(argv: list[str] | None = None) -> int:
                 f"没有找到 Edge / Chrome，默认浏览器可能是 IE，页面会显示异常。\n\n"
                 f"请复制下面的地址到 Edge 或 Chrome 打开：\n{url}",
             )
+
+    page_timer = None
+    if not args.no_browser and args.screenshot is None:
+        watcher = PageWatcher(hub, app.quit)
+        page_timer = QTimer()
+        page_timer.setInterval(500)
+        page_timer.timeout.connect(watcher.poll)
+        page_timer.start()
 
     if args.screenshot:
         def capture() -> None:

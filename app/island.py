@@ -97,6 +97,7 @@ class Island(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WA_ShowWithoutActivating, True)
         self.setFixedSize(self.WIDTH, self.HEIGHT)
+        self.setCursor(Qt.PointingHandCursor)
 
         self.pill = QFrame(self)
         self.pill.setObjectName("pill")
@@ -185,7 +186,8 @@ class Island(QWidget):
         self.setStyleSheet(QSS.replace("@border@", BORDERS[level]).replace("@color@", color))
 
         status = self._status or {}
-        self.setToolTip(status.get("detail") or status.get("label") or "教室通风")
+        detail = status.get("detail") or status.get("label") or "教室通风"
+        self.setToolTip(f"{detail}\n点击打开数据页面 · 右键退出")
 
     # ---------------------------------------------------------------- 窗口
 
@@ -230,6 +232,11 @@ class Island(QWidget):
         style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
         user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
         user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+
+    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 - Qt 命名
+        if event.button() == Qt.LeftButton and self._on_open_page is not None:
+            self._on_open_page()
+        super().mouseReleaseEvent(event)
 
     def contextMenuEvent(self, event) -> None:  # noqa: N802 - Qt 命名
         menu = QMenu(self)
