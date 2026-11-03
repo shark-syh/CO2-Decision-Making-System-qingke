@@ -25,6 +25,7 @@ python -m app.server --open                          # 只起网页，不开浮�
 python -m app.desktop --serial COM5 --aux-port COM6   # 硬件到货后：主串口 + 预留读写口
 
 python tools/check_csv.py tests/fixtures/good_24h.csv --no-file
+python tools/acceptance.py                           # P5 自动验收 8 项 + 人工清单
 python tools/sim_device.py --out logs/SIM_today.csv --hours 24
 python tools/monitor.py --list                       # 到货后：python tools/monitor.py COM5
 ```
@@ -62,6 +63,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | `build/build.ps1` | 一键打包并复制使用说明 |
 | `assets/` | 图标与版本信息 |
 | `tools/` | 校验器、模拟装置、串口监视器 |
+| `tools/acceptance.py` | P5 自动验收：12 项里 8 项自动 + 4 项人工清单 |
+| `evidence/acceptance.md` | 验收记录（自动项结果） |
 | `tests/fixtures/` | 12 个协议样例，含 10 个反例 |
 | `docs/protocol-v1.0.md` | 冻结的协议与校验规则 R1–R12 |
 | `docs/ui-design.md` | 主窗与浮层的设计规格 |
@@ -78,6 +81,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | P2 阶段 1 页面 | 完成：回放 + 串口 + SSE + 设置（`config.ini`）+ 镜像日志 |
 | P3 单 exe | 首版完成：`dist\VentMonitor.exe` 42.1 MB；`--check` / 浮层 / 网页均已实跑；**干净机验收待做** |
 | P4 浮层 | 代码收尾：屏幕/DPI 变化自动重定位；100/125/150% 已验；双屏/任务栏/全屏**待现场** |
+| P5 冻结验收 | 自动项 8/12 通过；4 项人工待现场（`evidence/acceptance.md`）；冻结 tag 待干净机/真机 |
+| P6 真机联调 | 等硬件到货（串口/自检/吹气/拔插/校验） |
+| P7 材料 | 进行中：主界面/设置/浮层图已有；24h、告警浮层、check 报告、现场图待补 |
 
 ## 串口与预留
 
