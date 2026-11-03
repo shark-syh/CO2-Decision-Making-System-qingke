@@ -1212,7 +1212,11 @@ async function saveSettings(sourceSelect, replayInput, warnInput, alertInput) {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      fail(data.error || "保存失败");
+      const fallback =
+        response.status === 404 || response.status === 501
+          ? "本地服务没有设置接口（版本过旧），请重启程序后再试"
+          : `保存失败（HTTP ${response.status}）`;
+      fail(data.error || fallback);
       return;
     }
     applySettings(data.settings || payload);
