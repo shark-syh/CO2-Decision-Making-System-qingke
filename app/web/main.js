@@ -1,19 +1,20 @@
 /* 主窗：暗色控制台。数据由 Python 通过 HTTP 快照 + SSE 推入。 */
 
 const COLORS = {
-  green: "#30d158",
-  greenSoft: "rgba(48, 209, 88, 0.12)",
-  amber: "#ffd60a",
-  amberSoft: "rgba(255, 214, 10, 0.12)",
-  red: "#ff453a",
-  redSoft: "rgba(255, 69, 58, 0.12)",
-  blue: "#0a84ff",
-  blueSoft: "rgba(10, 132, 255, 0.12)",
+  green: "#8dc8ab",
+  greenSoft: "rgba(141, 200, 171, 0.045)",
+  amber: "#d7bc79",
+  amberSoft: "rgba(215, 188, 121, 0.06)",
+  red: "#ef9389",
+  redSoft: "rgba(239, 147, 137, 0.06)",
+  blue: "#9bbdc9",
+  blueSoft: "rgba(155, 189, 201, 0.06)",
   grid: "rgba(255, 255, 255, 0.045)",
-  axis: "#6e6e73",
+  axis: "#929c97",
 };
 
 const $ = (id) => document.getElementById(id);
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const el = {
   clock: $("clock"),
@@ -86,9 +87,48 @@ const STATE_PILL = {
   NO_SOURCE: ["待机", "idle"],
 };
 
-function pulse(node) {
-  if (!node) return;
-  gsap.fromTo(node, { scale: 1.03 }, { scale: 1, duration: 0.18, ease: "power2.out", overwrite: true });
+const lastPaintAt = new WeakMap();
+
+/**
+ * 换字动效：旧值微升淡出 → 换字 → 新值从下方落定。
+ * 只在慢节奏时动（距上次换字 > minGap），高速回放直接换字，避免连续闪烁。
+ */
+function swapText(node, text, { animate = true, minGap = 900, distance = 4, duration = 0.36 } = {}) {
+  if (!node || node.textContent === text) return;
+  const now = Date.now();
+  const previous = lastPaintAt.get(node) || 0;
+  lastPaintAt.set(node, now);
+
+  if (!animate || reducedMotion.matches || now - previous < minGap) {
+    // 上一次的换字动画可能还在跑：先收干净，避免旧值在动画中点把新值覆盖回去
+    gsap.killTweensOf(node);
+    node.textContent = text;
+    gsap.set(node, { clearProps: "transform,opacity" });
+    return;
+  }
+
+  gsap.killTweensOf(node);
+  gsap.to(node, {
+    opacity: 0.15,
+    y: -distance * 0.6,
+    duration: duration * 0.3,
+    ease: "power2.in",
+    onComplete: () => {
+      // 只在这一步换字：若上面这段被新的更新 kill 掉，文字不会被旧值覆盖
+      node.textContent = text;
+      gsap.fromTo(
+        node,
+        { opacity: 0.15, y: distance },
+        {
+          opacity: 1,
+          y: 0,
+          duration: duration * 0.7,
+          ease: "power2.out",
+          onComplete: () => gsap.set(node, { clearProps: "transform,opacity" }),
+        }
+      );
+    },
+  });
 }
 
 function niceStep(range, target = 5) {
@@ -137,7 +177,10 @@ class Chart {
       options
     );
     this.points = [];
-    this.progress = 0;
+    this.progress = 1;
+    this.pulse = 1;
+    this.lastPulseAt = 0;
+    this.snapshot = null;
     this.width = 0;
     this.height = 0;
 
@@ -148,13 +191,23 @@ class Chart {
 
   destroy() {
     this.observer.disconnect();
+    gsap.killTweensOf(this);
+    gsap.killTweensOf(this.canvas);
+    this.clearSnapshot();
+  }
+
+  clearSnapshot() {
+    if (!this.snapshot) return;
+    gsap.killTweensOf(this.snapshot);
+    this.snapshot.remove();
+    this.snapshot = null;
   }
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    this.width = Math.max(120, rect.width);
-    this.height = Math.max(90, rect.height);
+    this.width = Math.max(120, this.canvas.clientWidth || rect.width);
+    this.height = Math.max(90, this.canvas.clientHeight || rect.height);
     this.canvas.width = Math.round(this.width * dpr);
     this.canvas.height = Math.round(this.height * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -163,23 +216,69 @@ class Chart {
 
   push(t, value, redraw = true) {
     this.points.push({ t, v: value });
-    const cap = this.options.hours * 60;
+    const cap = 1440;
     while (this.points.length > cap) this.points.shift();
-    if (redraw) this.draw();
+    if (redraw) {
+      this.maybePulse();
+      this.draw();
+    }
+  }
+
+  /** 最新点的一次轻脉冲：慢节奏下每秒最多一次，快回放时几乎不触发。 */
+  maybePulse() {
+    if (this.progress < 1 || reducedMotion.matches) return;
+    const now = Date.now();
+    if (now - this.lastPulseAt < 1800) return;
+    this.lastPulseAt = now;
+    this.pulse = 0;
+    gsap.to(this, {
+      pulse: 1,
+      duration: 0.9,
+      ease: "power2.out",
+      onUpdate: () => this.draw(),
+    });
   }
 
   setHours(hours) {
+    if (this.options.hours === hours) return;
+    this.clearSnapshot();
+    gsap.killTweensOf(this.canvas);
+    if (!reducedMotion.matches) {
+      const snapshot = document.createElement("canvas");
+      snapshot.width = this.canvas.width;
+      snapshot.height = this.canvas.height;
+      snapshot.className = "chart-snapshot";
+      snapshot.setAttribute("aria-hidden", "true");
+      snapshot.getContext("2d").drawImage(this.canvas, 0, 0);
+      this.canvas.parentElement.append(snapshot);
+      this.snapshot = snapshot;
+      gsap.to(snapshot, { opacity: 0, duration: 0.24, ease: "power2.out", onComplete: () => {
+        snapshot.remove();
+        if (this.snapshot === snapshot) this.snapshot = null;
+      } });
+      gsap.fromTo(this.canvas, { opacity: 0.2 }, { opacity: 1, duration: 0.24, ease: "power2.out" });
+    } else {
+      this.canvas.style.opacity = "1";
+    }
     this.options.hours = hours;
-    const cutoff = this.lastTime() - hours * 3600 * 1000;
-    this.points = this.points.filter((p) => p.t >= cutoff);
     this.draw();
+  }
+
+  visiblePoints() {
+    const cutoff = this.lastTime() - this.options.hours * 3600 * 1000;
+    return this.points.filter((point) => point.t >= cutoff);
   }
 
   lastTime() {
     return this.points.length ? this.points[this.points.length - 1].t : Date.now();
   }
 
-  reveal(duration = 2.0, ease = "power4.out") {
+  reveal(duration = 0.45, ease = "power2.out") {
+    if (reducedMotion.matches) {
+      this.progress = 1;
+      this.draw();
+      return;
+    }
     if (this.progress >= 1) return;
     gsap.to(this, {
       progress: 1,
@@ -213,7 +312,9 @@ class Chart {
     const sampled =
       stride === 1
         ? visible
-        : visible.filter((point, index) => index % stride === 0 || index === visible.length - 1);
+        : visible.filter((point, index) =>
+            index % stride === 0 || index === visible.length - 1 || point.v === null ||
+            visible[index - 1]?.v === null || visible[index + 1]?.v === null);
 
     let yMin = this.options.min;
     let yMax = null;
@@ -282,7 +383,7 @@ class Chart {
       ctx.restore();
 
       const text = String(threshold);
-      ctx.font = '10px "Segoe UI", "Microsoft YaHei UI", sans-serif';
+      ctx.font = '11px "Segoe UI", "Microsoft YaHei UI", sans-serif';
       const textWidth = ctx.measureText(text).width;
       const boxW = textWidth + 12;
       const boxX = padL + plotW - boxW - 2;
@@ -363,6 +464,14 @@ class Chart {
     if (this.progress >= 1 && last && last.v !== null) {
       const x = xOf(last.t);
       const y = yOf(last.v);
+      if (this.pulse < 1) {
+        ctx.beginPath();
+        ctx.fillStyle = this.options.color;
+        ctx.globalAlpha = 0.16 * (1 - this.pulse);
+        ctx.arc(x, y, 3 + 11 * this.pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
       ctx.beginPath();
       ctx.fillStyle = this.options.color;
       ctx.globalAlpha = 0.12;
@@ -496,7 +605,7 @@ function applySample(sample, redraw = true) {
 }
 
 function updateCo2Stats() {
-  const values = co2Chart.points.map((point) => point.v).filter((value) => value !== null);
+  const values = co2Chart.visiblePoints().map((point) => point.v).filter((value) => value !== null);
   if (!values.length) {
     el.co2Min.textContent = "—";
     el.co2Avg.textContent = "—";
@@ -518,6 +627,16 @@ function updateCo2Stats() {
 
 function updateBadge() {
   const level = levelOf(state.co2);
+  if ((level || "") !== el.co2Badge.dataset.level) {
+    el.co2Badge.dataset.level = level || "";
+    if (!reducedMotion.matches) {
+      gsap.fromTo(
+        el.co2Badge,
+        { scale: 0.94, opacity: 0.6 },
+        { scale: 1, opacity: 1, duration: 0.32, ease: "power2.out", overwrite: true }
+      );
+    }
+  }
   el.co2Badge.textContent = level ? LEVEL_TEXT[level] : "—";
   el.co2Badge.className = `badge ${level || ""}`;
 }
@@ -526,7 +645,7 @@ function updateDot() {
   let level = "";
   const status = state.status;
   if (status) {
-    if (status.state === "LIVE") level = levelOf(state.co2) || "";
+    if (status.state === "LIVE") level = "ok";
     else if (status.state === "WAITING" || status.state === "NO_SOURCE") level = "";
     else if (status.state === "STALE") level = "warn";
     else level = "alert";
@@ -583,9 +702,9 @@ function updateVent() {
     }
   }
 
-  el.ventAction.textContent = action;
+  swapText(el.ventAction, action, { distance: 5, duration: 0.4 });
+  swapText(el.ventNote, note, { distance: 2, duration: 0.3 });
   el.ventAction.className = `vent-action ${level}`;
-  el.ventNote.textContent = note;
 
   const labels = { ok: "良好", warn: "提醒", alert: "告警", idle: "待机" };
   el.ventPill.textContent = labels[level];
@@ -595,26 +714,16 @@ function updateVent() {
     !live || co2 === null || co2 === undefined
       ? 0
       : gsap.utils.clamp(0, 100, ((co2 - 400) / (5000 - 400)) * 100);
-  el.ventFill.style.width = `${pct}%`;
+  el.ventFill.style.transform = `scaleX(${pct / 100})`;
   el.ventFill.style.background =
     level === "alert" ? COLORS.red : level === "warn" ? COLORS.amber : COLORS.green;
-  el.ventMark.style.left = `${pct}%`;
+  el.ventMark.style.transform = `translateX(${pct}%)`;
 }
 
 function renderValues(sample, silent) {
-  const co2Text = sample.co2 === null ? "—" : String(sample.co2);
-  if (el.co2.textContent !== co2Text) {
-    el.co2.textContent = co2Text;
-    if (!silent) pulse(el.co2);
-  }
-  if (el.temp.textContent !== format(sample.temp)) {
-    el.temp.textContent = format(sample.temp);
-    if (!silent) pulse(el.temp);
-  }
-  if (el.rh.textContent !== format(sample.rh)) {
-    el.rh.textContent = format(sample.rh);
-    if (!silent) pulse(el.rh);
-  }
+  swapText(el.co2, format(sample.co2, 0), { animate: !silent, distance: 5 });
+  swapText(el.temp, format(sample.temp), { animate: !silent, distance: 3 });
+  swapText(el.rh, format(sample.rh), { animate: !silent, distance: 3 });
 
   updateBadge();
   updateDot();
@@ -642,17 +751,22 @@ window.vm = {
 
     if (info.simulated) {
       el.simBanner.style.display = "flex";
-      gsap.to(el.simBanner, { height: 30, opacity: 1, duration: 0.35, ease: "power2.out" });
+      if (reducedMotion.matches) {
+        el.simBanner.style.height = "28px";
+        el.simBanner.style.opacity = "1";
+      } else {
+        gsap.fromTo(
+          el.simBanner,
+          { height: 0, opacity: 0 },
+          { height: 28, opacity: 1, duration: 0.42, ease: "power2.out" }
+        );
+      }
     } else {
-      gsap.to(el.simBanner, {
-        height: 0,
-        opacity: 0,
-        duration: 0.2,
-        onComplete: () => {
-          el.simBanner.style.display = "none";
-        },
-      });
+      el.simBanner.style.display = "none";
+      el.simBanner.style.height = "0";
+      el.simBanner.style.opacity = "0";
     }
+    document.querySelector(".key.ok").textContent = info.simulated ? "回放" : "实测";
   },
 
   pushSample(sample) {
@@ -667,38 +781,39 @@ window.vm = {
     if (!Array.isArray(samples) || samples.length === 0) return;
     samples.forEach((sample) => applySample(sample, false));
     renderValues(samples[samples.length - 1], true);
-    co2Chart.progress = 0;
+    co2Chart.progress = 1;
     co2Chart.draw();
-    tempChart.progress = 0;
+    tempChart.progress = 1;
     tempChart.draw();
-    gsap.delayedCall(0.5, () => co2Chart.reveal(2.0, "power4.out"));
-    gsap.delayedCall(0.72, () => tempChart.reveal(1.8, "power4.out"));
     rhSpark.draw();
   },
 
   setStatus(status) {
     state.status = status;
-    el.statusLabel.textContent = status.label;
-    el.statusLabel2.textContent = status.label;
+    swapText(el.statusLabel, status.label, { distance: 3, duration: 0.34, minGap: 700 });
+    swapText(el.statusLabel2, status.label, { distance: 3, duration: 0.34, minGap: 700 });
 
     const pill = STATE_PILL[status.state] || ["IDLE", "idle"];
-    el.livePill.innerHTML = `<i></i>${pill[0]}`;
+    if (el.livePill.dataset.state !== status.state) {
+      el.livePill.dataset.state = status.state;
+      el.livePill.innerHTML = `<i></i>${pill[0]}`;
+    }
     el.livePill.className = `live-pill ${pill[1]}`;
 
     const level =
       status.state === "LIVE"
-        ? levelOf(state.co2) || ""
+        ? "ok"
         : status.state === "STALE"
         ? "warn"
         : status.state === "WAITING" || status.state === "NO_SOURCE"
         ? ""
         : "alert";
 
-    if (level === "alert" && state.alertLevel !== "alert") {
+    if (!reducedMotion.matches && level === "alert" && state.alertLevel !== "alert") {
       gsap.fromTo(
         [el.statusDot2, el.livePill],
         { scale: 1 },
-        { scale: 1.12, duration: 0.35, yoyo: true, repeat: 1, ease: "sine.inOut" }
+        { scale: 1.08, duration: 0.12, yoyo: true, repeat: 1, ease: "sine.inOut", overwrite: true }
       );
     }
     state.alertLevel = level;
@@ -716,26 +831,49 @@ window.vm = {
 
 /* ------------------------------------------------------------------ 交互 */
 
+function syncRange(range, hours) {
+  let indicator = range.querySelector(".range-indicator");
+  if (!indicator) {
+    indicator = document.createElement("span");
+    indicator.className = "range-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    range.prepend(indicator);
+    range.setAttribute("role", "group");
+    range.setAttribute("aria-label", "图表时间范围");
+  }
+  range.querySelectorAll("button").forEach((button, index) => {
+    const active = Number(button.dataset.hours) === hours;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+    if (active) indicator.style.transform = `translateX(${index * 100}%)`;
+  });
+}
+
+syncRange(el.range, 2);
 el.range.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-hours]");
   if (!button) return;
-  el.range.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b === button));
   const hours = Number(button.dataset.hours);
+  syncRange(el.range, hours);
   el.co2Sub.textContent = `最近 ${hours} 小时`;
   co2Chart.setHours(hours);
   tempChart.setHours(hours);
   updateCo2Stats();
-  gsap.fromTo(
-    [$("co2Chart"), $("tempChart")],
-    { opacity: 0.35 },
-    { opacity: 1, duration: 0.3, ease: "power2.out" }
-  );
 });
 
 /* ------------------------------------------------------------------ 放大查看 */
 
 let modalChart = null;
 let modalSpark = null;
+let modalCleanup = null;
+let returnFocus = null;
+
+function destroyModalCharts() {
+  if (modalChart) modalChart.destroy();
+  if (modalSpark) modalSpark.destroy();
+  modalChart = null;
+  modalSpark = null;
+}
 
 const DETAILS = {
   co2: {
@@ -744,7 +882,7 @@ const DETAILS = {
     decimals: 0,
     color: COLORS.green,
     value: () => state.co2,
-    values: () => co2Chart.points.map((point) => point.v).filter((value) => value !== null),
+    values: () => co2Chart.visiblePoints().map((point) => point.v).filter((value) => value !== null),
   },
   temp: {
     title: "温度",
@@ -752,7 +890,7 @@ const DETAILS = {
     decimals: 1,
     color: COLORS.amber,
     value: () => state.temp,
-    values: () => tempChart.points.map((point) => point.v).filter((value) => value !== null),
+    values: () => tempChart.visiblePoints().map((point) => point.v).filter((value) => value !== null),
   },
   rh: {
     title: "湿度",
@@ -765,39 +903,23 @@ const DETAILS = {
 };
 
 function showOverlay() {
+  if (modalCleanup) modalCleanup.kill();
+  returnFocus = document.activeElement;
   el.overlay.classList.add("open");
-  document.querySelector(".app").classList.add("blurred");
-  gsap.killTweensOf([el.overlay, el.modal]);
-  gsap.set(el.modal, { willChange: "transform, opacity" });
-  gsap.fromTo(el.overlay, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: "power2.out" });
-  gsap.fromTo(
-    el.modal,
-    { scale: 0.96, y: 12, opacity: 0 },
-    { scale: 1, y: 0, opacity: 1, duration: 0.32, ease: "power3.out" }
-  );
+  el.overlay.setAttribute("aria-hidden", "false");
+  document.querySelector(".app").inert = true;
+  el.modalClose.focus({ preventScroll: true });
 }
 
 function closeOverlay() {
   if (!el.overlay.classList.contains("open")) return;
-  document.querySelector(".app").classList.remove("blurred");
-  gsap.killTweensOf([el.overlay, el.modal]);
-  gsap.to(el.modal, { scale: 0.97, y: 8, opacity: 0, duration: 0.16, ease: "power2.in" });
-  gsap.to(el.overlay, {
-    opacity: 0,
-    duration: 0.18,
-    onComplete: () => {
-      el.overlay.classList.remove("open");
-      gsap.set(el.modal, { clearProps: "willChange" });
-      el.modalBody.innerHTML = "";
-      if (modalChart) {
-        modalChart.destroy();
-        modalChart = null;
-      }
-      if (modalSpark) {
-        modalSpark.destroy();
-        modalSpark = null;
-      }
-    },
+  el.overlay.classList.remove("open");
+  el.overlay.setAttribute("aria-hidden", "true");
+  document.querySelector(".app").inert = false;
+  if (returnFocus && returnFocus.isConnected) returnFocus.focus({ preventScroll: true });
+  modalCleanup = gsap.delayedCall(0.22, () => {
+    destroyModalCharts();
+    el.modalBody.innerHTML = "";
   });
 }
 
@@ -814,8 +936,8 @@ function openKpiModal(kind) {
   el.modalBody.innerHTML = `
     <div class="modal-head">
       <div>
-        <div class="modal-title">${info.title}</div>
-        <div class="modal-sub">最近 ${values.length} 条 · 点击空白处关闭</div>
+        <div class="modal-title" id="modalTitle">${info.title}</div>
+        <div class="modal-sub">最近 ${values.length} 条</div>
       </div>
     </div>
     <div class="modal-kpi">${format(info.value(), info.decimals)}<span class="modal-kpi-unit">${info.unit}</span></div>
@@ -829,21 +951,22 @@ function openKpiModal(kind) {
   el.modal.className = "modal modal--kpi";
   showOverlay();
 
-  gsap.delayedCall(0.12, () => {
+  {
     const canvas = $("modalSpark");
     if (!canvas) return;
     modalSpark = new Spark(canvas, info.color);
     values.forEach((value) => modalSpark.push(value, false));
     modalSpark.draw();
-  });
+  }
 }
 
 function openChartModal() {
+  const hours = co2Chart.options.hours;
   el.modalBody.innerHTML = `
     <div class="modal-head">
       <div>
-        <div class="modal-title">CO₂ 浓度</div>
-        <div class="modal-sub" id="modalSub">最近 2 小时 · 点击空白处关闭</div>
+        <div class="modal-title" id="modalTitle">CO₂ 浓度</div>
+        <div class="modal-sub" id="modalSub">最近 ${hours} 小时</div>
       </div>
       <div class="range modal-range" id="modalRange">
         <button data-hours="2" class="active">2 小时</button>
@@ -855,7 +978,7 @@ function openChartModal() {
   el.modal.className = "modal modal--chart";
   showOverlay();
 
-  gsap.delayedCall(0.24, () => {
+  {
     const canvas = $("modalChart");
     if (!canvas) return;
     const chart = new Chart(canvas, {
@@ -866,33 +989,53 @@ function openChartModal() {
       minTop: 1200,
       thresholds: [1000, 2000],
       decimals: 0,
-      hours: 2,
+      hours,
     });
     co2Chart.points.forEach((point) => chart.push(point.t, point.v, false));
-    chart.progress = 0;
+    chart.progress = 1;
     chart.draw();
-    chart.reveal(0.9, "power3.out");
     modalChart = chart;
-  });
+  }
+
+  syncRange($("modalRange"), hours);
 
   $("modalRange").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-hours]");
     if (!button) return;
-    $("modalRange")
-      .querySelectorAll("button")
-      .forEach((item) => item.classList.toggle("active", item === button));
     const hours = Number(button.dataset.hours);
-    $("modalSub").textContent = `最近 ${hours} 小时 · 点击空白处关闭`;
+    syncRange($("modalRange"), hours);
+    $("modalSub").textContent = `最近 ${hours} 小时`;
     if (modalChart) modalChart.setHours(hours);
   });
 }
 
 function openDetail(kind) {
+  destroyModalCharts();
   if (kind === "chart") openChartModal();
   else openKpiModal(kind);
 }
 
+function attachPress(node) {
+  if (reducedMotion.matches) return;
+  const press = () => gsap.to(node, { scale: 0.997, duration: 0.12, ease: "power2.out", overwrite: true });
+  const release = () => gsap.to(node, { scale: 1, duration: 0.2, ease: "power2.out", overwrite: true });
+  node.addEventListener("pointerdown", press);
+  ["pointerup", "pointerleave", "pointercancel"].forEach((name) => node.addEventListener(name, release));
+}
+
 document.querySelectorAll("[data-detail]").forEach((node) => {
+  node.tabIndex = 0;
+  node.setAttribute("role", "button");
+  node.setAttribute("aria-haspopup", "dialog");
+  if (!node.hasAttribute("aria-label")) {
+    node.setAttribute("aria-label", `查看${node.querySelector(".kpi-label, .card-title").textContent}详情`);
+  }
+  attachPress(node);
+  node.addEventListener("keydown", (event) => {
+    if (event.target !== node || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    openDetail(node.dataset.detail);
+  });
   node.addEventListener("click", (event) => {
     if (event.target.closest("button")) return;
     openDetail(node.dataset.detail);
@@ -905,6 +1048,13 @@ el.overlay.addEventListener("click", (event) => {
 el.modalClose.addEventListener("click", closeOverlay);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeOverlay();
+  if (event.key === "Tab" && el.overlay.classList.contains("open")) {
+    const focusable = [el.modalClose, ...el.modalBody.querySelectorAll("button")];
+    const index = focusable.indexOf(document.activeElement);
+    const next = (index + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length;
+    event.preventDefault();
+    focusable[next].focus();
+  }
 });
 
 setInterval(() => {
@@ -915,66 +1065,19 @@ setInterval(() => {
   updateFooter();
 }, 1000);
 
-/* ------------------------------------------------------------------ 入场 */
+/* 首屏：队列很短，0.5 s 内全部落定；刷新不重播，避免把"实时监测"做成片头。 */
+function playEntrance() {
+  if (reducedMotion.matches) return;
+  const cards = gsap.utils.toArray("[data-enter]");
+  if (!cards.length) return;
+  gsap.set([".topbar", ".statusbar"], { opacity: 0 });
+  gsap
+    .timeline({ defaults: { ease: "power2.out" } })
+    .to([".topbar", ".statusbar"], { opacity: 1, duration: 0.34 }, 0)
+    .from(cards, { y: 10, opacity: 0, duration: 0.42, stagger: 0.04, clearProps: "transform,opacity" }, 0.06);
+}
 
-// 顺序按重要性，时长按卡片面积：越大越慢，避免大块内容"啪"地出现
-const ENTER_ORDER = [
-  { selector: '.kpi[data-detail="co2"]', rank: 0 },
-  { selector: ".vent-card", rank: 1 },
-  { selector: ".chart-card", rank: 2 },
-  { selector: ".status-card", rank: 3 },
-  { selector: '.kpi[data-detail="rh"]', rank: 4 },
-  { selector: ".temp-card", rank: 5 },
-];
-
-const intro = gsap.timeline({ defaults: { ease: "power3.out" } });
-const touched = [];
-
-intro.from("#topbar", { y: -14, opacity: 0, duration: 0.45 }, 0);
-intro.from(".statusbar", { opacity: 0, duration: 0.4 }, 0.12);
-
-ENTER_ORDER.forEach(({ selector, rank }) => {
-  const node = document.querySelector(selector);
-  if (!node) return;
-
-  const rect = node.getBoundingClientRect();
-  const area = Math.max(1, rect.width * rect.height);
-  const duration = gsap.utils.clamp(0.48, 0.95, 0.42 + area / 900000);
-  const start = 0.05 + rank * 0.055;
-
-  gsap.set(node, { willChange: "transform, opacity" });
-  intro.fromTo(
-    node,
-    { opacity: 0, y: 14 },
-    { opacity: 1, y: 0, duration, ease: "power3.out" },
-    start
-  );
-
-  const inner = node.querySelectorAll(
-    ".kpi-label, .kpi-value, .kpi-foot, .kpi-stats, .spark, .vent-action, .vent-note, .vent-scale, .card-title, .card-sub, .temp-inline"
-  );
-  if (inner.length) {
-    intro.fromTo(
-      inner,
-      { opacity: 0, y: 6 },
-      {
-        opacity: 1,
-        y: 0,
-        duration: gsap.utils.clamp(0.3, 0.6, 0.28 + area / 1600000),
-        stagger: 0.035,
-        ease: "power3.out",
-      },
-      start + Math.min(0.12, duration * 0.3)
-    );
-  }
-
-  touched.push(node);
-  inner.forEach((item) => touched.push(item));
-});
-
-intro.eventCallback("onComplete", () => {
-  gsap.set(touched, { clearProps: "transform,opacity,willChange" });
-});
+playEntrance();
 
 /* ------------------------------------------------------------------ 接入 */
 

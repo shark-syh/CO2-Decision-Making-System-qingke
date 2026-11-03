@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>教室通风 · Console</title>
+  <meta name="theme-color" content="#141617">
+  <title>教室通风 · 实时监测</title>
   <link rel="stylesheet" href="main.css">
 </head>
 <body>
@@ -86,7 +87,7 @@
         </article>
       </section>
 
-      <section class="card chart-card" data-enter data-detail="chart">
+      <section class="card chart-card" data-enter>
         <div class="card-head">
           <div class="titles">
             <div class="card-title">CO₂ 浓度</div>
@@ -102,7 +103,7 @@
             <button data-hours="24">24 小时</button>
           </div>
         </div>
-        <div class="chart-wrap">
+        <div class="chart-wrap" data-detail="chart" aria-label="查看 CO₂ 曲线详情">
           <canvas id="co2Chart"></canvas>
         </div>
       </section>
@@ -150,9 +151,9 @@
     </footer>
   </div>
 
-  <div class="overlay" id="overlay">
-    <div class="modal" id="modal">
-      <button class="modal-close" id="modalClose" aria-label="关闭">×</button>
+  <div class="overlay" id="overlay" aria-hidden="true">
+    <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" aria-label="关闭" title="关闭">×</button>
       <div class="modal-body" id="modalBody"></div>
     </div>
   </div>
