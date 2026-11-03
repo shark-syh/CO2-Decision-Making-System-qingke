@@ -10,7 +10,7 @@ import ctypes
 import sys
 from typing import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QMenu, QVBoxLayout, QWidget
 
@@ -21,6 +21,23 @@ HWND_TOPMOST = -1
 SWP_NOMOVE = 0x0002
 SWP_NOSIZE = 0x0001
 SWP_NOACTIVATE = 0x0010
+
+TOP_MARGIN = 6
+
+
+def top_center(available: QRect, width: int, height: int) -> QPoint:
+    """在可用区域（已扣掉任务栏）顶部居中；屏幕过窄/过矮时贴边不越界。"""
+    width = max(1, width)
+    height = max(1, height)
+    if available.width() <= width:
+        x = available.left()
+    else:
+        x = available.left() + (available.width() - width) // 2
+
+    y = available.top() + TOP_MARGIN
+    if y + height > available.bottom() + 1:
+        y = max(available.top(), available.bottom() + 1 - height)
+    return QPoint(x, y)
 
 COLORS = {
     "idle": "#6B7684",
@@ -115,9 +132,17 @@ class Island(QWidget):
         self._sample: dict | None = None
         self._status: dict | None = None
         self._on_open_page: Callable[[], None] | None = None
+        self._screen = None
+        self._geometry_hook = None
 
         self._refresh()
-        self._place()
+
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.primaryScreenChanged.connect(self._on_primary_changed)
+            app.screenAdded.connect(self._on_screens_changed)
+            app.screenRemoved.connect(self._on_screens_changed)
+        self._bind_screen()
 
     # ---------------------------------------------------------------- 数据
 
@@ -164,13 +189,38 @@ class Island(QWidget):
 
     # ---------------------------------------------------------------- 窗口
 
+    def _bind_screen(self, screen=None) -> None:
+        """跟随主屏变化；分辨率/DPI/任务栏变化时重新居中。"""
+        if self._screen is not None and self._geometry_hook is not None:
+            try:
+                self._screen.availableGeometryChanged.disconnect(self._geometry_hook)
+            except (RuntimeError, TypeError):
+                pass
+
+        target = screen if screen is not None else QGuiApplication.primaryScreen()
+        self._screen = target
+        self._geometry_hook = None
+        if target is not None:
+            self._geometry_hook = lambda *_: self._place()
+            target.availableGeometryChanged.connect(self._geometry_hook)
+        self._place()
+
+    def _on_primary_changed(self, screen=None) -> None:
+        self._bind_screen(screen)
+
+    def _on_screens_changed(self, *_args) -> None:
+        self._bind_screen()
+
     def _place(self) -> None:
-        screen = QGuiApplication.primaryScreen().availableGeometry()
-        self.move(screen.center().x() - self.WIDTH // 2, screen.top() + 6)
+        screen = self._screen if self._screen is not None else QGuiApplication.primaryScreen()
+        if screen is None:
+            return
+        self.move(top_center(screen.availableGeometry(), self.WIDTH, self.HEIGHT))
 
     def showEvent(self, event) -> None:  # noqa: N802 - Qt 命名
         super().showEvent(event)
         self._apply_native_styles()
+        self._place()
 
     def _apply_native_styles(self) -> None:
         if sys.platform != "win32":

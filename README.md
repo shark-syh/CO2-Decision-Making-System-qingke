@@ -65,6 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | `tests/fixtures/` | 12 个协议样例，含 10 个反例 |
 | `docs/protocol-v1.0.md` | 冻结的协议与校验规则 R1–R12 |
 | `docs/ui-design.md` | 主窗与浮层的设计规格 |
+| `docs/island-compat.md` | 浮层 DPI / 双屏 / 任务栏 / 全屏兼容矩阵 |
 | `docs/decisions.md` | 技术决策（含 D8：网页 + 原生浮层） |
 | `docs/使用说明.txt` | 随 exe 分发的说明 |
 
@@ -76,7 +77,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | P1 解析与校验核心 | 完成（tag `v0.2`） |
 | P2 阶段 1 页面 | 完成：回放 + 串口 + SSE + 设置（`config.ini`）+ 镜像日志 |
 | P3 单 exe | 首版完成：`dist\VentMonitor.exe` 42.1 MB；`--check` / 浮层 / 网页均已实跑；**干净机验收待做** |
-| P4 浮层 | 基础版完成（显示 + 置顶 + 不夺焦），交互暂缓 |
+| P4 浮层 | 代码收尾：屏幕/DPI 变化自动重定位；100/125/150% 已验；双屏/任务栏/全屏**待现场** |
 
 ## 串口与预留
 
