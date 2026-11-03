@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import webbrowser
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Signal
@@ -20,6 +19,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app import __version__
+from app.browser import open_url
 from app.config import load_settings, logs_dir
 from app.island import Island
 from app.protocol import CheckResult, check_path as check_file
@@ -236,7 +236,7 @@ def main(argv: list[str] | None = None) -> int:
     island = Island()
     bridge.sample.connect(island.update_sample)
     bridge.status.connect(island.update_status)
-    island.set_open_page_callback(lambda: webbrowser.open(url))
+    island.set_open_page_callback(lambda: open_url(url))
     island.show()
     hub.broadcast_status()
 
@@ -256,7 +256,14 @@ def main(argv: list[str] | None = None) -> int:
     print(f"网页：{url}")
     print("浮层：右键可退出")
     if not args.no_browser:
-        webbrowser.open(url)
+        opened = open_url(url)
+        if opened == "default":
+            QMessageBox.warning(
+                None,
+                "请用 Edge 或 Chrome 打开",
+                f"没有找到 Edge / Chrome，默认浏览器可能是 IE，页面会显示异常。\n\n"
+                f"请复制下面的地址到 Edge 或 Chrome 打开：\n{url}",
+            )
 
     if args.screenshot:
         def capture() -> None:

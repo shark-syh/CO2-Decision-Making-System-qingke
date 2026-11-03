@@ -15,13 +15,13 @@ import queue
 import sys
 import threading
 import time
-import webbrowser
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterable
 
 from app import __version__
+from app.browser import open_url
 from app.config import DEFAULTS, load_settings, logs_dir, save_settings, validate_settings
 from app.protocol import Sample, error_code, parse_line
 from app.serial_source import SerialFeeder, list_ports
@@ -579,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     url = f"http://127.0.0.1:{port}/"
     print(f"服务已启动：{url}（Ctrl+C 停止）")
     if args.open:
-        webbrowser.open(url)
+        open_url(url)
 
     try:
         while True:
