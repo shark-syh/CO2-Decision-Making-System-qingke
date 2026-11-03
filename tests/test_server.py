@@ -345,3 +345,11 @@ def test_load_mirror_samples_uses_latest_day(tmp_path: Path) -> None:
 
 def test_load_mirror_samples_empty_directory(tmp_path: Path) -> None:
     assert load_mirror_samples(tmp_path) == []
+
+
+def test_bundled_demo_is_marked_simulated() -> None:
+    """打包用的样例必须带 SIM_ / fw=sim，不能把模拟数据当实测（D4）。"""
+    demo = Path(__file__).resolve().parents[1] / "assets" / "demo" / "SIM_good_2h.csv"
+    assert demo.is_file()
+    assert is_simulated(demo) is True
+    assert len(load_samples(demo)) == 120

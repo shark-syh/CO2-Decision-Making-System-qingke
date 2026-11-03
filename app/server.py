@@ -29,7 +29,17 @@ from app.status import StatusMachine
 from app.store import MirrorLog, SampleStore
 
 WEB_ROOT = Path(__file__).resolve().parent / "web"
-DEFAULT_REPLAY = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "good_2h.csv"
+
+
+def default_replay() -> Path:
+    """打包后从 bundle 里的 demo 目录取，开发态用测试样例。"""
+    if getattr(sys, "frozen", False):
+        bundle = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+        return bundle / "demo" / "SIM_good_2h.csv"
+    return Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "good_2h.csv"
+
+
+DEFAULT_REPLAY = default_replay()
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",

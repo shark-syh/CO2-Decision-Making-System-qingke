@@ -1,6 +1,7 @@
 """桌面端入口：本地 Web 服务 + 置顶浮层 + 浏览器。
 
     python -m app.desktop --replay tests/fixtures/good_2h.csv
+    python -m app.desktop --check D:\\DATA\\20261103.CSV --quiet
 
 - 浏览器负责主界面（HTML/CSS/GSAP）；
 - 浮层只显示 CO₂/温度/状态，不做动效；
@@ -14,12 +15,14 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QTimer, Signal
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import QObject, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app import __version__
 from app.config import load_settings, logs_dir
 from app.island import Island
+from app.protocol import CheckResult, check_path as check_file
 from app.serial_source import SerialFeeder
 from app.server import (
     DEFAULT_REPLAY,
@@ -32,6 +35,7 @@ from app.server import (
     start_server,
 )
 from app.store import MirrorLog
+from tools.check_csv import render_report, write_report
 
 
 class Bridge(QObject):
@@ -51,8 +55,89 @@ class Bridge(QObject):
             self.status.emit(event["status"])
 
 
+def _ensure_app() -> QApplication:
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication(sys.argv[:1])
+    return app
+
+
+def _show_check_error(message: str) -> None:
+    _ensure_app()
+    QMessageBox.critical(None, "数据文件校验", message)
+
+
+def _show_check_dialog(result: CheckResult, text: str, written: Path | None) -> None:
+    _ensure_app()
+    box = QMessageBox()
+    box.setWindowTitle("数据文件校验")
+    box.setIcon(QMessageBox.Information if result.passed else QMessageBox.Warning)
+    box.setText("校验通过" if result.passed else "校验未通过")
+
+    summary = [
+        f"ERROR {len(result.errors)} · WARN {len(result.warnings)}",
+        f"数据行 {result.data_lines} · 有效样本 {result.samples} · 坏行 {result.bad_lines}",
+    ]
+    if written:
+        summary.append(f"报告：{written}")
+    box.setInformativeText("\n".join(summary))
+    box.setDetailedText(text)
+
+    open_button = box.addButton("打开报告", QMessageBox.ActionRole)
+    close_button = box.addButton("关闭", QMessageBox.RejectRole)
+    box.setDefaultButton(close_button)
+    box.exec()
+    if box.clickedButton() is open_button and written:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(written)))
+
+
+def _emit(text: str, *, err: bool = False) -> None:
+    """windowed exe 里 stdout/stderr 可能是 None，别让 --quiet 崩掉。"""
+    stream = sys.stderr if err else sys.stdout
+    if stream is None:
+        return
+    try:
+        stream.write(text)
+        stream.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def run_check(path: Path, *, quiet: bool = False) -> int:
+    """校验 CSV：写 ``check_report.txt``，quiet 时只打印、不弹窗。"""
+
+    if not path.is_file():
+        message = f"文件不存在：\n{path}"
+        if quiet:
+            _emit(message + "\n", err=True)
+        else:
+            _show_check_error(message)
+        return 2
+
+    try:
+        result = check_file(path)
+    except OSError as exc:
+        message = f"读取失败：\n{exc}"
+        if quiet:
+            _emit(message + "\n", err=True)
+        else:
+            _show_check_error(message)
+        return 2
+
+    text = render_report(result)
+    written = write_report(result, text)
+
+    if quiet:
+        _emit(text)
+        if written:
+            _emit(f"\n报告已写入：{written}\n")
+        return 0 if result.passed else 1
+
+    _show_check_dialog(result, text, written)
+    return 0 if result.passed else 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    settings = load_settings()
     parser = argparse.ArgumentParser(description="教室通风 · 网页显示 + 桌面浮层")
     parser.add_argument(
         "--replay",
@@ -70,7 +155,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--simulated", action="store_true", help="强制标记为非实测（样例演示用）")
     parser.add_argument("--loop", action="store_true", help="回放放完后继续循环，适合演示")
     parser.add_argument("--screenshot", type=Path, help="截一张浮层图后退出（自检用）")
+    parser.add_argument("csv", nargs="?", type=Path, help="把 CSV 拖到 exe 上可直接校验")
+    parser.add_argument("--check", type=Path, help="校验 CSV 并写 check_report.txt 后退出")
+    parser.add_argument("--quiet", action="store_true", help="配合 --check：不弹窗，只输出报告")
     args = parser.parse_args(argv)
+
+    if args.check is not None or args.csv is not None:
+        return run_check(args.check or args.csv, quiet=args.quiet)
+
+    settings = load_settings()
 
     # 优先级：命令行 > config.ini > 内置默认
     if args.serial_port is not None:

@@ -27,6 +27,21 @@ python tools/sim_device.py --out logs/SIM_today.csv --hours 24
 python tools/monitor.py --list                       # 到货后：python tools/monitor.py COM5
 ```
 
+## 打包（P3）
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
+```
+
+（如果本机执行策略允许本地脚本，也可以直接 `.\build\build.ps1`。）
+
+产物：`dist\VentMonitor.exe`（onefile、无控制台）+ `dist\使用说明.txt`。
+
+- `config.ini` 不打进包，首次保存设置时生成在 exe 旁边（决策 D5）。
+- 校验 CSV：`VentMonitor.exe --check D:\DATA\20261103.CSV`；也可以把 CSV 直接拖到 exe 上。
+- 干净机验收：没装 Python 的 Win10/11 x64，双击后应 ≤10 s 出页面，U 盘可运行。
+- 已在本机隔离目录实跑：网页/`api/state`、浮层截图、`--check` 报告与弹窗；**无 Python 的干净机仍待人工验收**。
+
 ## 目录
 
 | 路径 | 内容 |
@@ -37,13 +52,18 @@ python tools/monitor.py --list                       # 到货后：python tools/
 | `app/config.py` | `config.ini` 读写与校验（exe 同目录，不写注册表） |
 | `app/server.py` | 本地 HTTP + SSE + 数据中枢 `DataHub` |
 | `app/island.py` | 置顶浮层（原生 Qt，无动效） |
-| `app/desktop.py` | 入口：服务 + 浮层 + 浏览器 |
+| `app/desktop.py` | 入口：服务 + 浮层 + 浏览器；`--check` 校验模式 |
 | `app/web/` | 主页面（HTML/CSS/JS + 本地 GSAP） |
+| `run.py` | 打包入口（PyInstaller 从这里分析依赖） |
+| `build/app.spec` | onefile / windowed 打包配置 |
+| `build/build.ps1` | 一键打包并复制使用说明 |
+| `assets/` | 图标与版本信息 |
 | `tools/` | 校验器、模拟装置、串口监视器 |
 | `tests/fixtures/` | 12 个协议样例，含 10 个反例 |
 | `docs/protocol-v1.0.md` | 冻结的协议与校验规则 R1–R12 |
 | `docs/ui-design.md` | 主窗与浮层的设计规格 |
 | `docs/decisions.md` | 技术决策（含 D8：网页 + 原生浮层） |
+| `docs/使用说明.txt` | 随 exe 分发的说明 |
 
 ## 当前状态
 
@@ -52,7 +72,7 @@ python tools/monitor.py --list                       # 到货后：python tools/
 | P0 协议冻结 + 骨架 + 样例 | 完成（tag `v0.1`） |
 | P1 解析与校验核心 | 完成（tag `v0.2`） |
 | P2 阶段 1 页面 | 完成：回放 + 串口 + SSE + 设置（`config.ini`）+ 镜像日志 |
-| P3 单 exe | 未开始 |
+| P3 单 exe | 首版完成：`dist\VentMonitor.exe` 42.1 MB；`--check` / 浮层 / 网页均已实跑；**干净机验收待做** |
 | P4 浮层 | 基础版完成（显示 + 置顶 + 不夺焦），交互暂缓 |
 
 ## 串口与预留
