@@ -203,7 +203,8 @@ def main(argv: list[str] | None = None) -> int:
     runtime = {
         "kind": "serial" if serial_port else "replay",
         "serial_port": serial_port or "",
-        "replay": "" if serial_port else str(replay_path),
+        # 内置样例不暴露 _MEIPASS 临时路径；空值表示“用自带样例”
+        "replay": "" if serial_port or replay_path == DEFAULT_REPLAY else str(replay_path),
         "baud": baud,
         "aux_port": aux_port,
     }
