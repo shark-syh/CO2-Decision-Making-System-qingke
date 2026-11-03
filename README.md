@@ -38,6 +38,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 产物：`dist\VentMonitor.exe`（onefile、无控制台）+ `dist\使用说明.txt`。
 
 - `config.ini` 不打进包，首次保存设置时生成在 exe 旁边（决策 D5）。
+- 打包版默认循环回放自带样例（1 秒 1 条）；命令行 `--interval` / `--loop` 可覆盖。
 - 校验 CSV：`VentMonitor.exe --check D:\DATA\20261103.CSV`；也可以把 CSV 直接拖到 exe 上。
 - 干净机验收：没装 Python 的 Win10/11 x64，双击后应 ≤10 s 出页面，U 盘可运行。
 - 已在本机隔离目录实跑：网页/`api/state`、浮层截图、`--check` 报告与弹窗；**无 Python 的干净机仍待人工验收**。
