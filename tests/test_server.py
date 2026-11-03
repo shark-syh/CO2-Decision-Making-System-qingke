@@ -5,14 +5,15 @@ from __future__ import annotations
 import http.client
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
 from app.protocol import Sample
 from app.serial_source import SerialFeeder
-from app.server import DataHub, is_simulated, load_samples, start_server
+from app.server import DataHub, is_simulated, load_mirror_samples, load_samples, start_server
+from app.store import MirrorLog
 
 SOURCE = {"kind": "replay", "name": "good_2h.csv", "simulated": True}
 
@@ -35,6 +36,16 @@ def request(port: int, path: str) -> tuple[int, bytes]:
     body = response.read()
     connection.close()
     return response.status, body
+
+
+def post_json(port: int, path: str, payload: dict) -> tuple[int, dict]:
+    body = json.dumps(payload).encode("utf-8")
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    connection.request("POST", path, body=body, headers={"Content-Type": "application/json"})
+    response = connection.getresponse()
+    raw = response.read()
+    connection.close()
+    return response.status, json.loads(raw)
 
 
 def sample(seq: int = 1, co2: int = 612) -> Sample:
@@ -211,3 +222,126 @@ def test_serial_feeder_ingests_and_stops() -> None:
     assert len(hub.snapshot()["samples"]) == 1
     assert hub.snapshot()["status"]["state"] == "ERROR"
     assert device.closed
+
+
+def test_state_exposes_settings_and_runtime_defaults(hub_server) -> None:
+    _, port = hub_server
+    _, body = request(port, "/api/state")
+    payload = json.loads(body)
+    assert payload["settings"]["warn_ppm"] == 1000
+    assert payload["settings"]["alert_ppm"] == 2000
+    assert payload["settings"]["baud"] == 115200
+    assert payload["runtime"] == {}
+
+
+def test_ports_endpoint_returns_a_list(hub_server) -> None:
+    _, port = hub_server
+    status, body = request(port, "/api/ports")
+    assert status == 200
+    payload = json.loads(body)
+    assert isinstance(payload["ports"], list)
+    for port_info in payload["ports"]:
+        assert {"device", "description", "hwid"} <= set(port_info)
+
+
+def test_post_settings_persists_and_updates_hub(hub_server, monkeypatch, tmp_path: Path) -> None:
+    config = tmp_path / "config.ini"
+    monkeypatch.setenv("VENT_CONFIG", str(config))
+    hub, port = hub_server
+
+    status, payload = post_json(port, "/api/settings", {"warn_ppm": 900, "alert_ppm": 1800})
+    assert status == 200
+    assert payload["saved"] is True
+    assert payload["settings"]["warn_ppm"] == 900
+    assert payload["settings"]["alert_ppm"] == 1800
+
+    assert hub.snapshot()["settings"]["warn_ppm"] == 900
+    text = config.read_text(encoding="utf-8")
+    assert "warn_ppm = 900" in text
+    assert "alert_ppm = 1800" in text
+
+
+def test_post_settings_rejects_bad_thresholds(hub_server, monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("VENT_CONFIG", str(tmp_path / "config.ini"))
+    _, port = hub_server
+
+    status, payload = post_json(port, "/api/settings", {"warn_ppm": 2000, "alert_ppm": 1000})
+    assert status == 400
+    assert "阈值" in payload["error"]
+    assert not (tmp_path / "config.ini").exists()
+
+
+def test_hub_mirrors_raw_serial_lines(tmp_path: Path) -> None:
+    log = MirrorLog(tmp_path, app_version="0.9", src="serial", port="COM5")
+    hub = DataHub(
+        {"kind": "serial", "name": "COM5", "simulated": False, "aux_port": ""},
+        mirror=log,
+    )
+
+    hub.ingest_line("2026-11-03 08:00:00,612,21.4,48.2,1")
+    hub.ingest_line("# ERR code=SD_INIT")
+    hub.ingest_line("bad,line")
+
+    path = next(tmp_path.glob("*.csv"))
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "# app=v0.9,src=serial,port=COM5"
+    assert "2026-11-03 08:00:00,612,21.4,48.2,1" in lines
+    assert "# ERR code=SD_INIT" in lines
+    assert "bad,line" in lines
+    assert hub.snapshot()["stats"]["bad_rows"] == 1
+
+
+def test_mirror_failure_does_not_drop_samples() -> None:
+    class BrokenLog:
+        def write(self, line: str) -> None:
+            raise OSError("disk full")
+
+    hub = DataHub(SOURCE, mirror=BrokenLog())
+    hub.ingest_line("2026-11-03 08:00:00,612,21.4,48.2,1")
+    assert len(hub.snapshot()["samples"]) == 1
+    assert hub.snapshot()["status"]["state"] == "LIVE"
+
+
+def test_preload_restores_history_and_marks_old_data_stale(hub_server) -> None:
+    hub, _ = hub_server
+    old = Sample(
+        ts=datetime.now() - timedelta(hours=2),
+        seq=1,
+        co2_ppm=612,
+        temp_c=21.4,
+        rh_pct=48.2,
+    )
+    assert hub.preload([old]) == 1
+    payload = hub.snapshot()
+    assert len(payload["samples"]) == 1
+    assert payload["status"]["state"] == "STALE"
+
+
+def test_preload_empty_is_noop(hub_server) -> None:
+    hub, _ = hub_server
+    assert hub.preload([]) == 0
+    assert hub.snapshot()["samples"] == []
+
+
+def test_load_mirror_samples_uses_latest_day(tmp_path: Path) -> None:
+    (tmp_path / "20261102.csv").write_text(
+        "# app=v0.9,src=serial,port=COM5\n2026-11-02 23:59:00,500,20.0,44.0,1\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "20261103.csv").write_text(
+        "# app=v0.9,src=serial,port=COM5\n"
+        "2026-11-03 08:00:00,612,21.4,48.2,1\n"
+        "2026-11-03 08:01:00,620,21.4,48.1,2\n"
+        "坏行\n",
+        encoding="utf-8",
+    )
+
+    samples = load_mirror_samples(tmp_path)
+    assert [item.seq for item in samples] == [1, 2]
+    assert samples[-1].co2_ppm == 620
+    assert len(load_mirror_samples(tmp_path, limit=1)) == 1
+    assert load_mirror_samples(tmp_path, limit=0) == []
+
+
+def test_load_mirror_samples_empty_directory(tmp_path: Path) -> None:
+    assert load_mirror_samples(tmp_path) == []

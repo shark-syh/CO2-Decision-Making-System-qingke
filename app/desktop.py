@@ -17,16 +17,21 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QApplication
 
+from app import __version__
+from app.config import load_settings, logs_dir
 from app.island import Island
 from app.serial_source import SerialFeeder
 from app.server import (
+    DEFAULT_REPLAY,
     DataHub,
     ReplayFeeder,
     StatusTicker,
     is_simulated,
+    load_mirror_samples,
     load_samples,
     start_server,
 )
+from app.store import MirrorLog
 
 
 class Bridge(QObject):
@@ -47,17 +52,18 @@ class Bridge(QObject):
 
 
 def main(argv: list[str] | None = None) -> int:
+    settings = load_settings()
     parser = argparse.ArgumentParser(description="教室通风 · 网页显示 + 桌面浮层")
     parser.add_argument(
         "--replay",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "good_2h.csv",
-        help="回放的 CSV",
+        default=None,
+        help="回放的 CSV；默认读 config.ini，没有就用自带样例",
     )
     parser.add_argument("--port", type=int, default=8765, help="本地端口，默认 8765；0=随机")
-    parser.add_argument("--serial", dest="serial_port", help="串口设备，如 COM5；给了就走串口")
-    parser.add_argument("--baud", type=int, default=115200, help="串口波特率，默认 115200")
-    parser.add_argument("--aux-port", help="为读写模块预留的串口（本轮只登记、不打开）")
+    parser.add_argument("--serial", dest="serial_port", default=None, help="串口设备，如 COM5；给了就走串口")
+    parser.add_argument("--baud", type=int, default=None, help="串口波特率，默认读配置（115200）")
+    parser.add_argument("--aux-port", default=None, help="为读写模块预留的串口（本轮只登记、不打开）")
     parser.add_argument("--interval", type=float, default=0.12, help="回放推进间隔秒")
     parser.add_argument("--preload", type=int, default=60, help="启动前灌入多少条历史")
     parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
@@ -66,32 +72,61 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--screenshot", type=Path, help="截一张浮层图后退出（自检用）")
     args = parser.parse_args(argv)
 
+    # 优先级：命令行 > config.ini > 内置默认
+    if args.serial_port is not None:
+        serial_port = args.serial_port
+    elif args.replay is not None:
+        serial_port = None
+    else:
+        serial_port = settings["serial_port"] or None
+
+    baud = args.baud if args.baud is not None else int(settings["baud"])
+    aux_port = args.aux_port if args.aux_port is not None else str(settings["aux_port"] or "")
+    replay_path = args.replay or (Path(settings["replay"]) if settings["replay"] else DEFAULT_REPLAY)
+
     samples = []
-    if args.serial_port:
+    if serial_port:
         source = {
             "kind": "serial",
-            "name": args.serial_port,
+            "name": serial_port,
             "simulated": False,
-            "aux_port": args.aux_port or "",
+            "aux_port": aux_port,
         }
     else:
-        if not args.replay.is_file():
-            print(f"找不到回放文件：{args.replay}", file=sys.stderr)
+        if not replay_path.is_file():
+            print(f"找不到回放文件：{replay_path}", file=sys.stderr)
             return 2
-        samples = load_samples(args.replay)
+        samples = load_samples(replay_path)
         if not samples:
             print("回放文件里没有可解析的数据行", file=sys.stderr)
             return 2
         source = {
             "kind": "replay",
-            "name": args.replay.name,
-            "simulated": args.simulated or is_simulated(args.replay),
-            "aux_port": args.aux_port or "",
+            "name": replay_path.name,
+            "simulated": args.simulated or is_simulated(replay_path),
+            "aux_port": aux_port,
         }
 
-    hub = DataHub(source)
+    runtime = {
+        "kind": "serial" if serial_port else "replay",
+        "serial_port": serial_port or "",
+        "replay": "" if serial_port else str(replay_path),
+        "baud": baud,
+        "aux_port": aux_port,
+    }
+    mirror = (
+        MirrorLog(logs_dir(), app_version=__version__, src="serial", port=serial_port)
+        if serial_port
+        else None
+    )
+    hub = DataHub(source, settings=settings, runtime=runtime, mirror=mirror)
 
-    if not args.serial_port:
+    if serial_port:
+        restored = hub.preload(load_mirror_samples(logs_dir()))
+        if restored:
+            print(f"镜像回填：{restored} 条（{logs_dir()}）")
+
+    if not serial_port:
         preload = max(0, min(args.preload, len(samples)))
         for sample in samples[:preload]:
             hub.add_sample(sample)
@@ -114,15 +149,15 @@ def main(argv: list[str] | None = None) -> int:
     ticker = StatusTicker(hub)
     ticker.start()
 
-    if args.serial_port:
-        feeder = SerialFeeder(args.serial_port, hub, baudrate=args.baud)
-        print(f"串口：{args.serial_port}（{args.baud} 8N1，只读）")
+    if serial_port:
+        feeder = SerialFeeder(serial_port, hub, baudrate=baud)
+        print(f"串口：{serial_port}（{baud} 8N1，只读）")
     else:
         feeder = ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop)
     feeder.start()
 
-    if args.aux_port:
-        print(f"读写模块串口已预留：{args.aux_port}（未打开，等硬件协议）")
+    if aux_port:
+        print(f"读写模块串口已预留：{aux_port}（未打开，等硬件协议）")
 
     print(f"网页：{url}")
     print("浮层：右键可退出")

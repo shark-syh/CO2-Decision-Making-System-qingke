@@ -27,6 +27,7 @@
       </div>
 
       <div class="clock" id="clock">--:--:--</div>
+      <button class="settings-open" id="settingsOpen" type="button" aria-haspopup="dialog">设置</button>
     </header>
 
     <div class="sim-banner" id="simBanner">
@@ -49,7 +50,7 @@
               <div><dt>最高</dt><dd id="co2Max">—</dd></div>
             </dl>
           </div>
-          <div class="kpi-foot">阈值 <b>1000</b> 提醒 · <b>2000</b> 告警</div>
+          <div class="kpi-foot" id="co2Foot">阈值 <b>1000</b> 提醒 · <b>2000</b> 告警</div>
         </article>
 
         <article class="card vent-card" data-enter data-detail="chart">
@@ -61,8 +62,8 @@
           <div class="vent-note" id="ventNote">—</div>
           <div class="vent-meter">
             <div class="vent-fill" id="ventFill"></div>
-            <i class="vent-tick warn" style="left: 13.04%"></i>
-            <i class="vent-tick alert" style="left: 34.78%"></i>
+            <i class="vent-tick warn" id="ventTickWarn" style="left: 13.04%"></i>
+            <i class="vent-tick alert" id="ventTickAlert" style="left: 34.78%"></i>
             <div class="vent-mark" id="ventMark"></div>
           </div>
           <div class="vent-scale">

@@ -16,17 +16,20 @@ import sys
 import threading
 import time
 import webbrowser
-from datetime import timedelta
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterable
 
+from app import __version__
+from app.config import DEFAULTS, load_settings, logs_dir, save_settings, validate_settings
 from app.protocol import Sample, error_code, parse_line
-from app.serial_source import SerialFeeder
+from app.serial_source import SerialFeeder, list_ports
 from app.status import StatusMachine
-from app.store import SampleStore
+from app.store import MirrorLog, SampleStore
 
 WEB_ROOT = Path(__file__).resolve().parent / "web"
+DEFAULT_REPLAY = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "good_2h.csv"
 
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -80,16 +83,42 @@ def is_simulated(path: Path) -> bool:
     return "fw=sim" in head
 
 
+def load_mirror_samples(directory: str | Path, limit: int = 1440) -> list[Sample]:
+    """重启时从最近一天的镜像日志回填，曲线接上上一段运行。"""
+    folder = Path(directory)
+    files = sorted(folder.glob("*.csv"))
+    if not files:
+        return []
+    try:
+        samples = load_samples(files[-1])
+    except OSError:
+        return []
+    if limit <= 0:
+        return []
+    return samples[-limit:]
+
+
 class DataHub:
     """一份数据，两个消费者：浏览器（SSE）和桌面浮层（监听器）。"""
 
-    def __init__(self, source: dict, *, capacity: int = 1440) -> None:
+    def __init__(
+        self,
+        source: dict,
+        *,
+        capacity: int = 1440,
+        settings: dict | None = None,
+        runtime: dict | None = None,
+        mirror: MirrorLog | None = None,
+    ) -> None:
         self.source = source
         self.store = SampleStore(capacity)
         self.status = StatusMachine()
         self.status.attach(time.monotonic())
         self.bad_rows = 0
         self.received = 0
+        self.settings = {**DEFAULTS, **(settings or {})}
+        self.runtime = dict(runtime or {})
+        self.mirror = mirror
 
         self._lock = threading.Lock()
         self._subscribers: set[queue.Queue] = set()
@@ -125,6 +154,23 @@ class DataHub:
             self.bad_rows += 1
         self._emit({"type": "stats", "stats": self.stats()})
 
+    def preload(self, samples: Iterable[Sample]) -> int:
+        """把镜像日志里的历史灌进缓冲；不改状态机的“已连接”，只让曲线接上。
+
+        历史最新一条如果已经过了 90 s，状态会自然落到 STALE，而不是 LIVE。
+        """
+        items = list(samples)
+        if not items:
+            return 0
+        now = time.monotonic()
+        with self._lock:
+            for item in items:
+                self.store.add(item)
+            self.received += len(items)
+        age = max(0.0, (datetime.now() - items[-1].ts).total_seconds())
+        self.status.on_sample(now - min(age, 86400.0))
+        return len(items)
+
     def on_online(self) -> None:
         self.status.attach(time.monotonic())
         self.broadcast_status()
@@ -135,7 +181,14 @@ class DataHub:
         self.broadcast_status()
 
     def ingest_line(self, line: str) -> None:
-        """串口每来一行就交给这里：数据、调试、错误、坏行各走各的。"""
+        """串口每来一行就交给这里：镜像、数据、调试、错误、坏行各走各的。"""
+        if self.mirror is not None:
+            try:
+                self.mirror.write(line)
+            except OSError:
+                # 日志盘写不进去不能拖垮数据链；界面上仍继续显示实时值
+                pass
+
         parsed = parse_line(line)
         now = time.monotonic()
 
@@ -160,17 +213,29 @@ class DataHub:
     def stats(self) -> dict:
         return {"today_count": self.received, "bad_rows": self.bad_rows}
 
+    def update_settings(self, settings: dict) -> dict:
+        """阈值等显示参数可以热更新：写进 hub 并广播给所有页面。"""
+        with self._lock:
+            self.settings = {**DEFAULTS, **settings}
+            snapshot = dict(self.settings)
+        self._emit({"type": "settings", "settings": snapshot})
+        return snapshot
+
     # ------------------------------------------------------------ 快照
 
     def snapshot(self) -> dict:
         with self._lock:
             samples = [sample_payload(item) for item in self.store]
             stats = {"today_count": self.received, "bad_rows": self.bad_rows}
+            settings = dict(self.settings)
+            runtime = dict(self.runtime)
         return {
             "source": self.source,
             "samples": samples,
             "status": status_payload(self.status.snapshot(time.monotonic())),
             "stats": stats,
+            "settings": settings,
+            "runtime": runtime,
         }
 
     def _emit(self, event: dict) -> None:
@@ -212,10 +277,49 @@ class HubHandler(BaseHTTPRequestHandler):
             self._serve_file("main.html")
         elif path == "/api/state":
             self._serve_json(self.hub.snapshot())
+        elif path == "/api/ports":
+            self._serve_json({"ports": list_ports()})
         elif path == "/events":
             self._serve_events()
         else:
             self._serve_file(path.lstrip("/"))
+
+    def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 约定
+        path = self.path.split("?", 1)[0]
+        if path == "/api/settings":
+            self._handle_settings()
+        else:
+            self._not_found()
+
+    def _read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return None
+        if length <= 0 or length > 65536:
+            return None
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return None
+
+    def _handle_settings(self) -> None:
+        payload = self._read_json()
+        if not isinstance(payload, dict):
+            self._serve_json({"error": "请求体必须是 JSON 对象"}, status=400)
+            return
+        try:
+            cleaned = validate_settings(payload, base=load_settings())
+        except ValueError as exc:
+            self._serve_json({"error": str(exc)}, status=400)
+            return
+        try:
+            save_settings(cleaned)
+        except OSError as exc:
+            self._serve_json({"error": f"写入 config.ini 失败：{exc}"}, status=500)
+            return
+        self.hub.update_settings(cleaned)
+        self._serve_json({"settings": cleaned, "saved": True})
 
     # ------------------------------------------------------------ 静态
 
@@ -241,9 +345,9 @@ class HubHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _serve_json(self, payload: dict) -> None:
+    def _serve_json(self, payload: dict, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -367,17 +471,18 @@ class StatusTicker(threading.Thread):
 
 
 def main(argv: list[str] | None = None) -> int:
+    settings = load_settings()
     parser = argparse.ArgumentParser(description="教室通风 · 本地 Web 显示")
     parser.add_argument(
         "--replay",
         type=Path,
-        default=Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "good_2h.csv",
-        help="回放的 CSV",
+        default=None,
+        help="回放的 CSV；默认读 config.ini，没有就用自带样例",
     )
     parser.add_argument("--port", type=int, default=8765, help="网页监听端口，默认 8765；0=随机")
-    parser.add_argument("--serial", dest="serial_port", help="串口设备，如 COM5；给了就走串口，不回放")
-    parser.add_argument("--baud", type=int, default=115200, help="串口波特率，默认 115200")
-    parser.add_argument("--aux-port", help="为读写模块预留的串口（本轮只登记、不打开）")
+    parser.add_argument("--serial", dest="serial_port", default=None, help="串口设备，如 COM5；给了就走串口，不回放")
+    parser.add_argument("--baud", type=int, default=None, help="串口波特率，默认读配置（115200）")
+    parser.add_argument("--aux-port", default=None, help="为读写模块预留的串口（本轮只登记、不打开）")
     parser.add_argument("--interval", type=float, default=0.12, help="回放推进间隔秒，默认 0.12")
     parser.add_argument("--preload", type=int, default=60, help="先灌多少条历史，默认 60")
     parser.add_argument("--open", action="store_true", help="启动后自动打开浏览器")
@@ -385,32 +490,61 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--loop", action="store_true", help="放完后整体后移时间戳继续放，适合演示")
     args = parser.parse_args(argv)
 
-    if args.serial_port:
+    # 优先级：命令行 > config.ini > 内置默认
+    if args.serial_port is not None:
+        serial_port = args.serial_port
+    elif args.replay is not None:
+        serial_port = None
+    else:
+        serial_port = settings["serial_port"] or None
+
+    baud = args.baud if args.baud is not None else int(settings["baud"])
+    aux_port = args.aux_port if args.aux_port is not None else str(settings["aux_port"] or "")
+    replay_path = args.replay or (Path(settings["replay"]) if settings["replay"] else DEFAULT_REPLAY)
+
+    if serial_port:
         source = {
             "kind": "serial",
-            "name": args.serial_port,
+            "name": serial_port,
             "simulated": False,
-            "aux_port": args.aux_port or "",
+            "aux_port": aux_port,
         }
         samples: list[Sample] = []
     else:
-        if not args.replay.is_file():
-            print(f"找不到回放文件：{args.replay}", file=sys.stderr)
+        if not replay_path.is_file():
+            print(f"找不到回放文件：{replay_path}", file=sys.stderr)
             return 2
-        samples = load_samples(args.replay)
+        samples = load_samples(replay_path)
         if not samples:
             print("回放文件里没有可解析的数据行", file=sys.stderr)
             return 2
         source = {
             "kind": "replay",
-            "name": args.replay.name,
-            "simulated": args.simulated or is_simulated(args.replay),
-            "aux_port": args.aux_port or "",
+            "name": replay_path.name,
+            "simulated": args.simulated or is_simulated(replay_path),
+            "aux_port": aux_port,
         }
 
-    hub = DataHub(source)
+    runtime = {
+        "kind": "serial" if serial_port else "replay",
+        "serial_port": serial_port or "",
+        "replay": "" if serial_port else str(replay_path),
+        "baud": baud,
+        "aux_port": aux_port,
+    }
+    mirror = (
+        MirrorLog(logs_dir(), app_version=__version__, src="serial", port=serial_port)
+        if serial_port
+        else None
+    )
+    hub = DataHub(source, settings=settings, runtime=runtime, mirror=mirror)
 
-    if not args.serial_port:
+    if serial_port:
+        restored = hub.preload(load_mirror_samples(logs_dir()))
+        if restored:
+            print(f"镜像回填：{restored} 条（{logs_dir()}）")
+
+    if not serial_port:
         preload = max(0, min(args.preload, len(samples)))
         for sample in samples[:preload]:
             hub.add_sample(sample)
@@ -421,15 +555,15 @@ def main(argv: list[str] | None = None) -> int:
         httpd, _, port = start_server(hub, 0)
     StatusTicker(hub).start()
 
-    if args.serial_port:
-        SerialFeeder(args.serial_port, hub, baudrate=args.baud).start()
-        print(f"串口：{args.serial_port}（{args.baud} 8N1，只读）")
+    if serial_port:
+        SerialFeeder(serial_port, hub, baudrate=baud).start()
+        print(f"串口：{serial_port}（{baud} 8N1，只读）")
     else:
         preload = max(0, min(args.preload, len(samples)))
         ReplayFeeder(samples[preload:], hub, args.interval, loop=args.loop).start()
 
-    if args.aux_port:
-        print(f"读写模块串口已预留：{args.aux_port}（未打开，等硬件协议）")
+    if aux_port:
+        print(f"读写模块串口已预留：{aux_port}（未打开，等硬件协议）")
 
     url = f"http://127.0.0.1:{port}/"
     print(f"服务已启动：{url}（Ctrl+C 停止）")

@@ -17,6 +17,25 @@ import time
 from app.protocol import BAUDRATE, BYTESIZE, PARITY, STOPBITS
 
 
+def list_ports() -> list[dict]:
+    """给设置页的 COM 口下拉用；没有 pyserial 或枚举失败时返回空列表。"""
+    try:
+        from serial.tools.list_ports import comports
+    except Exception:  # noqa: BLE001 - 没装驱动/没插硬件都不是致命错误
+        return []
+    try:
+        return [
+            {
+                "device": port.device,
+                "description": port.description or "",
+                "hwid": port.hwid or "",
+            }
+            for port in comports()
+        ]
+    except Exception:  # noqa: BLE001
+        return []
+
+
 class SerialFeeder(threading.Thread):
     def __init__(
         self,

@@ -35,6 +35,7 @@ const el = {
   co2Avg: $("co2Avg"),
   co2Max: $("co2Max"),
   co2Sub: $("co2Sub"),
+  co2Foot: $("co2Foot"),
   metaSource: $("metaSource"),
   metaCount: $("metaCount"),
   metaBad: $("metaBad"),
@@ -47,6 +48,9 @@ const el = {
   ventNote: $("ventNote"),
   ventFill: $("ventFill"),
   ventMark: $("ventMark"),
+  ventTickWarn: $("ventTickWarn"),
+  ventTickAlert: $("ventTickAlert"),
+  settingsOpen: $("settingsOpen"),
   overlay: $("overlay"),
   modal: $("modal"),
   modalBody: $("modalBody"),
@@ -62,6 +66,16 @@ const state = {
   lastAt: 0,
   status: null,
   alertLevel: "",
+  source: null,
+  runtime: {},
+  settings: {
+    serial_port: "",
+    baud: 115200,
+    replay: "",
+    warn_ppm: 1000,
+    alert_ppm: 2000,
+    aux_port: "",
+  },
 };
 
 /* ------------------------------------------------------------------ 工具 */
@@ -69,10 +83,21 @@ const state = {
 const format = (value, decimals = 1) =>
   value === null || value === undefined ? "—" : Number(value).toFixed(decimals);
 
+const METER_MIN = 400;
+const METER_MAX = 5000;
+const REPLAY_SOURCE = "__replay__";
+
+const meterPct = (value) => ((value - METER_MIN) / (METER_MAX - METER_MIN)) * 100;
+
+const escapeHtml = (value) =>
+  String(value).replace(/[&<>"']/g, (character) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character])
+  );
+
 const levelOf = (co2) => {
   if (co2 === null || co2 === undefined) return null;
-  if (co2 >= 2000) return "alert";
-  if (co2 >= 1000) return "warn";
+  if (co2 >= Number(state.settings.alert_ppm)) return "alert";
+  if (co2 >= Number(state.settings.warn_ppm)) return "warn";
   return "ok";
 };
 
@@ -687,17 +712,19 @@ function updateVent() {
     note = "传感器超时，先检查装置再决定是否开窗";
     level = "warn";
   } else if (live) {
-    if (co2 < 1000) {
+    const warn = Number(state.settings.warn_ppm) || 1000;
+    const alert = Number(state.settings.alert_ppm) || 2000;
+    if (co2 < warn) {
       action = "无需通风";
-      note = "低于 1000，保持现状";
+      note = `低于 ${warn}，保持现状`;
       level = "ok";
-    } else if (co2 < 2000) {
+    } else if (co2 < alert) {
       action = "建议开窗";
       note = "课间开窗 5 分钟，优先对侧穿堂";
       level = "warn";
     } else {
       action = "立即开窗";
-      note = "已超 2000，尽快形成穿堂风";
+      note = `已超 ${alert}，尽快形成穿堂风`;
       level = "alert";
     }
   }
@@ -713,11 +740,33 @@ function updateVent() {
   const pct =
     !live || co2 === null || co2 === undefined
       ? 0
-      : gsap.utils.clamp(0, 100, ((co2 - 400) / (5000 - 400)) * 100);
+      : gsap.utils.clamp(0, 100, meterPct(co2));
   el.ventFill.style.transform = `scaleX(${pct / 100})`;
   el.ventFill.style.background =
     level === "alert" ? COLORS.red : level === "warn" ? COLORS.amber : COLORS.green;
   el.ventMark.style.transform = `translateX(${pct}%)`;
+}
+
+function applySettings(settings) {
+  if (!settings || typeof settings !== "object") return;
+  state.settings = { ...state.settings, ...settings };
+
+  const warn = Number(state.settings.warn_ppm);
+  const alert = Number(state.settings.alert_ppm);
+  if (Number.isFinite(warn) && Number.isFinite(alert)) {
+    co2Chart.options.thresholds = [warn, alert];
+    co2Chart.draw();
+    if (modalChart) {
+      modalChart.options.thresholds = [warn, alert];
+      modalChart.draw();
+    }
+    if (el.co2Foot) el.co2Foot.innerHTML = `阈值 <b>${warn}</b> 提醒 · <b>${alert}</b> 告警`;
+    if (el.ventTickWarn) el.ventTickWarn.style.left = `${meterPct(warn)}%`;
+    if (el.ventTickAlert) el.ventTickAlert.style.left = `${meterPct(alert)}%`;
+  }
+
+  updateBadge();
+  updateVent();
 }
 
 function renderValues(sample, silent) {
@@ -742,6 +791,7 @@ function setLink(ok) {
 
 window.vm = {
   setSource(info) {
+    state.source = info;
     el.sourceKind.textContent = info.kind === "serial" ? "串口" : "回放";
     el.sourceKind.className = `chip ${info.kind}`;
     el.sourceName.textContent = info.name || "—";
@@ -826,6 +876,14 @@ window.vm = {
   setStats(stats) {
     if (typeof stats.bad_rows === "number") state.bad = stats.bad_rows;
     updateMeta();
+  },
+
+  setSettings(settings) {
+    applySettings(settings);
+  },
+
+  setRuntime(runtime) {
+    state.runtime = runtime && typeof runtime === "object" ? runtime : {};
   },
 };
 
@@ -987,7 +1045,10 @@ function openChartModal() {
       fill: COLORS.greenSoft,
       min: 400,
       minTop: 1200,
-      thresholds: [1000, 2000],
+      thresholds: [
+        Number(state.settings.warn_ppm) || 1000,
+        Number(state.settings.alert_ppm) || 2000,
+      ],
       decimals: 0,
       hours,
     });
@@ -1013,6 +1074,154 @@ function openDetail(kind) {
   destroyModalCharts();
   if (kind === "chart") openChartModal();
   else openKpiModal(kind);
+}
+
+/* ------------------------------------------------------------------ 设置 */
+
+async function loadPorts(select, current) {
+  try {
+    const response = await fetch("/api/ports", { cache: "no-store" });
+    const payload = await response.json();
+    const ports = Array.isArray(payload.ports) ? payload.ports : [];
+    const known = new Set([...select.options].map((option) => option.value));
+    ports.forEach((item) => {
+      if (!item || !item.device || known.has(item.device)) return;
+      const description = String(item.description || "").trim();
+      const option = document.createElement("option");
+      option.value = item.device;
+      option.dataset.port = "1";
+      option.textContent =
+        description && description.toLowerCase() !== "n/a"
+          ? `${item.device} · ${description}`
+          : item.device;
+      select.append(option);
+      known.add(item.device);
+    });
+    if (current && known.has(current)) select.value = current;
+  } catch (error) {
+    // 枚举失败不阻断：下拉里仍有“回放”和已保存的串口
+  }
+}
+
+function openSettings() {
+  destroyModalCharts();
+  const current = state.settings || {};
+  const runtime = state.runtime || {};
+  const warn = Number(current.warn_ppm) || 1000;
+  const alert = Number(current.alert_ppm) || 2000;
+  const serial = current.serial_port || "";
+  const replay = current.replay || (runtime.kind === "replay" ? runtime.replay : "") || "";
+
+  const running =
+    runtime.kind === "serial"
+      ? `串口 ${runtime.serial_port || "—"}`
+      : `回放 ${(runtime.replay || "").split(/[\\/]/).pop() || "样例文件"}`;
+
+  const serialOption = serial
+    ? `<option value="${escapeHtml(serial)}" selected>${escapeHtml(serial)}（已保存）</option>`
+    : "";
+
+  el.modalBody.innerHTML = `
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="modalTitle">设置</div>
+        <div class="modal-sub">保存在程序同目录 config.ini · 当前运行：${escapeHtml(running)}</div>
+      </div>
+    </div>
+    <div class="settings-form">
+      <label class="field">
+        <span class="field-label">下次启动的数据源</span>
+        <select id="settingsSource">
+          <option value="${REPLAY_SOURCE}">回放 CSV（非实测）</option>
+          ${serialOption}
+        </select>
+      </label>
+      <label class="field">
+        <span class="field-label">回放文件</span>
+        <input id="settingsReplay" type="text" spellcheck="false" value="${escapeHtml(replay)}" placeholder="留空则用自带样例">
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span class="field-label">提醒阈值（ppm）</span>
+          <input id="settingsWarn" type="number" min="400" max="5000" step="50" value="${warn}">
+        </label>
+        <label class="field">
+          <span class="field-label">告警阈值（ppm）</span>
+          <input id="settingsAlert" type="number" min="400" max="5000" step="50" value="${alert}">
+        </label>
+      </div>
+      <p class="settings-note" id="settingsNote">阈值保存后立即生效；串口 / 回放文件在下次启动时生效。</p>
+      <p class="settings-error" id="settingsError" hidden></p>
+      <div class="settings-actions">
+        <button class="btn ghost" id="settingsCancel" type="button">取消</button>
+        <button class="btn primary" id="settingsSave" type="button">保存</button>
+      </div>
+    </div>`;
+
+  el.modal.className = "modal modal--settings";
+  showOverlay();
+
+  const sourceSelect = $("settingsSource");
+  const replayInput = $("settingsReplay");
+  const syncReplayState = () => {
+    const replayMode = sourceSelect.value === REPLAY_SOURCE;
+    replayInput.disabled = !replayMode;
+    replayInput.classList.toggle("is-disabled", !replayMode);
+  };
+  sourceSelect.addEventListener("change", syncReplayState);
+  syncReplayState();
+
+  $("settingsCancel").addEventListener("click", closeOverlay);
+  $("settingsSave").addEventListener("click", () =>
+    saveSettings(sourceSelect, replayInput, $("settingsWarn"), $("settingsAlert"))
+  );
+
+  loadPorts(sourceSelect, serial);
+  sourceSelect.focus({ preventScroll: true });
+}
+
+async function saveSettings(sourceSelect, replayInput, warnInput, alertInput) {
+  const errorNode = $("settingsError");
+  const noteNode = $("settingsNote");
+  const fail = (message) => {
+    errorNode.textContent = message;
+    errorNode.hidden = false;
+  };
+  errorNode.hidden = true;
+
+  const warn = Number(warnInput.value);
+  const alert = Number(alertInput.value);
+  if (!Number.isInteger(warn) || !Number.isInteger(alert) || warn < 400 || alert > 5000 || warn >= alert) {
+    fail("阈值需为 400–5000 的整数，且提醒必须小于告警");
+    return;
+  }
+
+  const source = sourceSelect.value;
+  const payload = {
+    serial_port: source === REPLAY_SOURCE ? "" : source,
+    replay: replayInput.value.trim(),
+    warn_ppm: warn,
+    alert_ppm: alert,
+  };
+
+  try {
+    const response = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      fail(data.error || "保存失败");
+      return;
+    }
+    applySettings(data.settings || payload);
+    noteNode.textContent = "已保存。数据源改动重启程序后生效。";
+    errorNode.hidden = true;
+    setTimeout(closeOverlay, 500);
+  } catch (error) {
+    fail("无法连接本地服务，设置未保存");
+  }
 }
 
 function attachPress(node) {
@@ -1042,6 +1251,7 @@ document.querySelectorAll("[data-detail]").forEach((node) => {
   });
 });
 
+el.settingsOpen.addEventListener("click", openSettings);
 el.overlay.addEventListener("click", (event) => {
   if (event.target === el.overlay) closeOverlay();
 });
@@ -1049,7 +1259,11 @@ el.modalClose.addEventListener("click", closeOverlay);
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeOverlay();
   if (event.key === "Tab" && el.overlay.classList.contains("open")) {
-    const focusable = [el.modalClose, ...el.modalBody.querySelectorAll("button")];
+    const focusable = [
+      el.modalClose,
+      ...el.modalBody.querySelectorAll("button, input, select, textarea, a[href]"),
+    ].filter((node) => !node.disabled);
+    if (!focusable.length) return;
     const index = focusable.indexOf(document.activeElement);
     const next = (index + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length;
     event.preventDefault();
@@ -1086,6 +1300,8 @@ async function bootstrap() {
     const response = await fetch("/api/state", { cache: "no-store" });
     const snapshot = await response.json();
     window.vm.setSource(snapshot.source || { kind: "replay", name: "—", simulated: true });
+    window.vm.setRuntime(snapshot.runtime || {});
+    window.vm.setSettings(snapshot.settings || {});
     window.vm.setStatus(snapshot.status);
     window.vm.pushHistory(snapshot.samples);
     window.vm.setStats(snapshot.stats || {});
@@ -1110,6 +1326,10 @@ async function bootstrap() {
   stream.addEventListener("stats", (event) => {
     const payload = JSON.parse(event.data);
     if (payload.stats) window.vm.setStats(payload.stats);
+  });
+  stream.addEventListener("settings", (event) => {
+    const payload = JSON.parse(event.data);
+    if (payload.settings) window.vm.setSettings(payload.settings);
   });
 }
 

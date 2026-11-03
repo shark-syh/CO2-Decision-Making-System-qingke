@@ -33,7 +33,8 @@ python tools/monitor.py --list                       # 到货后：python tools/
 |---|---|
 | `app/protocol.py` | 解析与 R1–R12 校验（唯一入口） |
 | `app/status.py` | 六态状态机（预热 200 s、中断 90 s） |
-| `app/store.py` | 环形缓冲 + 按天镜像日志 |
+| `app/store.py` | 环形缓冲 + 按天镜像日志 `MirrorLog` |
+| `app/config.py` | `config.ini` 读写与校验（exe 同目录，不写注册表） |
 | `app/server.py` | 本地 HTTP + SSE + 数据中枢 `DataHub` |
 | `app/island.py` | 置顶浮层（原生 Qt，无动效） |
 | `app/desktop.py` | 入口：服务 + 浮层 + 浏览器 |
@@ -50,7 +51,7 @@ python tools/monitor.py --list                       # 到货后：python tools/
 |---|---|
 | P0 协议冻结 + 骨架 + 样例 | 完成（tag `v0.1`） |
 | P1 解析与校验核心 | 完成（tag `v0.2`） |
-| P2 阶段 1 页面 | 网页端跑通（回放 + 串口 + SSE）；设置与镜像日志待接 |
+| P2 阶段 1 页面 | 完成：回放 + 串口 + SSE + 设置（`config.ini`）+ 镜像日志 |
 | P3 单 exe | 未开始 |
 | P4 浮层 | 基础版完成（显示 + 置顶 + 不夺焦），交互暂缓 |
 
@@ -64,3 +65,17 @@ python tools/monitor.py --list                       # 到货后：python tools/
 
 主串口收到 `# ERR code=...` 会把状态切到异常，收到下一条合法数据自动恢复；
 坏行计入"坏行"并广播给页面。协议仍以 `docs/protocol-v1.0.md` 为准。
+
+## 设置与镜像日志
+
+页面右上角「设置」可改 COM 口、回放文件、提醒/告警阈值，保存到程序同目录的
+`config.ini`（UTF-8，不写注册表，见决策 D5）。优先级：**命令行 > config.ini > 内置默认**。
+
+- 阈值保存后立即生效（只改显示，不改研究口径，见 D6）；
+- COM 口 / 回放文件在下次启动时生效；
+- 配置里的 `baud` / `aux_port` 不常用，默认 115200 / 空。
+
+串口模式下，收到的**原始行**（含 `#` 调试行与坏行）会按天追加到
+`logs/YYYYMMDD.csv`，首行 `# app=v...,src=serial,port=COM5`。它和装置自己写的
+`/DATA` 是两份独立数据；重启时从最近一份镜像回填曲线，之后继续追加同一天的文件，
+可直接用 `tools/check_csv.py` 复核。
