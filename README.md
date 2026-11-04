@@ -62,6 +62,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | `app/island.py` | 置顶浮层（原生 Qt，无动效） |
 | `app/desktop.py` | 入口：服务 + 浮层 + 浏览器；`--check` 校验模式 |
 | `app/analysis/` | 离线分析层：质量平衡、速率/TTC、剂量、温度代价、策略回放 |
+| `app/ai/` | AI 辅助层（离线）：上下文压缩、提示词、数字回查、OpenAI 兼容客户端 |
 | `app/dataset.py` | CSV 读取与"非实测"判定（server 与分析层共用一套口径） |
 | `app/web/` | 主页面（HTML/CSS/JS + 本地 GSAP） |
 | `run.py` | 打包入口（PyInstaller 从这里分析依赖） |
@@ -71,10 +72,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | `tools/` | 校验器、模拟装置、串口监视器 |
 | `tools/acceptance.py` | P5 自动验收：12 项里 8 项自动 + 4 项人工清单 |
 | `tools/analyze.py` | 分析 CLI：CSV → JSON（反推 / TTC / 剂量 / 回放） |
+| `tools/ai.py` | AI 辅助 CLI：讲解 / 问答 / 答辩模拟 + 数字核对（离线） |
 | `evidence/acceptance.md` | 验收记录（自动项结果） |
 | `tests/fixtures/` | 12 个协议样例，含 10 个反例 |
 | `docs/protocol-v1.0.md` | 冻结的协议与校验规则 R1–R12 |
 | `docs/analysis.md` | 分析层规格：算法、单位、JSON 契约、已知局限 |
+| `docs/ai.md` | AI 辅助层：放在哪、能做什么、防幻觉三层、合规披露 |
 | `docs/ui-design.md` | 主窗与浮层的设计规格 |
 | `docs/island-compat.md` | 浮层 DPI / 双屏 / 任务栏 / 全屏兼容矩阵 |
 | `docs/decisions.md` | 技术决策（含 D8：网页 + 原生浮层） |
@@ -93,6 +96,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | P6 真机联调 | 等硬件到货（串口/自检/吹气/拔插/校验） |
 | P7 材料 | 进行中：主界面/设置/浮层图已有；24h、告警浮层、check 报告、现场图待补 |
 | P8 分析层（v1.0 提前开工） | 代码完成：质量平衡反推 Q、滑动速率/TTC、暴露剂量、温度代价 α、B1/B2/P 回放；反演自检通过（Q 误差 1%、τ 误差 2%） |
+| P9 AI 辅助层（离线） | 完成：`tools/ai.py` 讲解/问答/答辩 + 数字回查；不进实时链路（D12） |
 
 ## 分析层（离线，v1.0）
 
@@ -106,6 +110,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 
 三条口径（详见 `docs/analysis.md` §6）：回放是**模型推演**、不是三组对照实验；
 等效温降是线性外推、只用于策略间比较；`C_th` 取多少尚未拍板，代码里只有参数。
+
+## AI 辅助（离线，可选）
+
+`tools/ai.py` 读 `out/*.json`，把已经算好的数字讲成中文、回答问题、模拟答辩追问。
+**它不参与计算，也不进实时链路**（决策 D12）：教室没有 WiFi，页面和浮层必须本地可用。
+
+```powershell
+$env:VENT_AI_KEY = "sk-..."        # 只从环境变量读，不写进仓库/exe
+python tools\ai.py prompt --json out\good_24h.json   # 不联网，先看会发什么
+python tools\ai.py run --json out\good_24h.json --task summary --out out\summary.md
+python tools\ai.py check --json out\good_24h.json --text out\summary.md   # 数字回查
+```
+
+防幻觉三层：上下文只给死数字 → 提示词硬规则 → 写完用 `check` 把每个数字回查 JSON
+（百分数只认精确值）。核对不过就退出码 1，并在文件顶部标"⚠ 数字核对未通过"。
+没有 key 时 `run` 不报错，改为导出提示词。细节见 `docs/ai.md`。
 
 ## 串口与预留
 
