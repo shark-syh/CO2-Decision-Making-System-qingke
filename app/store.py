@@ -83,7 +83,7 @@ class MirrorLog:
         self,
         directory: str | Path,
         *,
-        app_version: str = "0.1.0",
+        app_version: str = "0.8.0",
         src: str = "serial",
         port: str = "",
     ) -> None:
