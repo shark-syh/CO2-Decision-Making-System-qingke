@@ -85,3 +85,11 @@ def test_right_click_does_not_open_the_page(qt_app) -> None:
     island.close()
 
     assert calls == []
+
+
+def test_children_never_swallow_the_click(qt_app) -> None:
+    """点在文字/圆点上也要算点在浮层上，否则用户会觉得左键坏了。"""
+    island = Island()
+    for widget in (island.pill, island.dot, island.co2, island.sep, island.temp):
+        assert widget.testAttribute(Qt.WA_TransparentForMouseEvents)
+    island.close()

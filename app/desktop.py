@@ -19,7 +19,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from app import __version__
-from app.browser import open_url
+from app.browser import focus_window, open_url
 from app.config import load_settings, logs_dir
 from app.island import Island
 from app.pagewatch import PageWatcher
@@ -37,6 +37,20 @@ from app.server import (
 )
 from app.store import MirrorLog
 from tools.check_csv import render_report, write_report
+
+PAGE_TITLE = "教室通风"
+
+
+def open_page_or_focus(hub, url: str, *, title: str = PAGE_TITLE, focus=focus_window, open_page=open_url) -> str:
+    """浮层左键：页面已开就提到前台，没开才新开标签。
+
+    只看 ``subscriber_count() > 0`` 就 return 的老写法，会让"页面开着时点浮层"
+    永远没反应——而浮层能活着本身往往就说明页面开着，等于这个按钮一直失效。
+    """
+    if hub.subscriber_count() > 0 and focus(title):
+        return "focused"
+    open_page(url)
+    return "opened"
 
 
 class Bridge(QObject):
@@ -238,10 +252,7 @@ def main(argv: list[str] | None = None) -> int:
     bridge.sample.connect(island.update_sample)
     bridge.status.connect(island.update_status)
     def open_dashboard() -> None:
-        # 页面已经开着就不要再开一个重复标签，否则关一个页面不会退出
-        if hub.subscriber_count() > 0:
-            return
-        open_url(url)
+        open_page_or_focus(hub, url)
 
     island.set_open_page_callback(open_dashboard)
     island.show()

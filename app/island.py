@@ -130,6 +130,11 @@ class Island(QWidget):
         inner.addWidget(self.sep)
         inner.addWidget(self.temp)
 
+        # 子控件不吃鼠标：点在文字、圆点或分割线上，都要算"点在浮层上"。
+        # 否则只有点胶囊边缘那一圈空白才有反应，用户会以为左键坏了。
+        for widget in (self.pill, self.dot, self.co2, self.sep, self.temp):
+            widget.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+
         self._sample: dict | None = None
         self._status: dict | None = None
         self._on_open_page: Callable[[], None] | None = None

@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterable
+from urllib.parse import unquote
 
 from app import __version__
 from app.browser import open_url
@@ -265,7 +266,13 @@ class HubHandler(BaseHTTPRequestHandler):
         return self.server.hub  # type: ignore[attr-defined]
 
     def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler 约定
-        path = self.path.split("?", 1)[0]
+        path = unquote(self.path.split("?", 1)[0])
+        if path.startswith("/") and path.rstrip("`") == "/" and path != "/":
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path in ("/", "/index.html"):
             self._serve_file("main.html")
         elif path == "/api/state":

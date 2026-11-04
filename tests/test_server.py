@@ -67,6 +67,16 @@ def test_index_serves_the_dashboard(hub_server) -> None:
     assert "vendor/gsap.min.js" in text
 
 
+def test_markdown_backtick_after_root_redirects_to_dashboard(hub_server) -> None:
+    _, port = hub_server
+    status, _ = request(port, "/%60")
+    assert status == 302
+
+    status, body = request(port, "/")
+    assert status == 200
+    assert "教室通风" in body.decode("utf-8")
+
+
 def test_api_state_starts_empty_and_then_has_sample(hub_server) -> None:
     hub, port = hub_server
 
