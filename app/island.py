@@ -192,7 +192,7 @@ class Island(QWidget):
 
         status = self._status or {}
         detail = status.get("detail") or status.get("label") or "教室通风"
-        self.setToolTip(f"{detail}\n点击打开数据页面 · 右键退出")
+        self.setToolTip(f"{detail}\n点击打开数据页面 · 右键退出程序")
 
     # ---------------------------------------------------------------- 窗口
 

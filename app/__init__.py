@@ -4,4 +4,4 @@
 改版本时同步更新 ``docs/protocol-v1.0.md`` 的变更记录。
 """
 
-__version__ = "0.8.2"
+__version__ = "0.8.3"

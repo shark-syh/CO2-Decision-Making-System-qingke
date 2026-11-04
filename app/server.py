@@ -387,7 +387,7 @@ class HubHandler(BaseHTTPRequestHandler):
                 try:
                     event = channel.get(timeout=1)
                 except queue.Empty:
-                    # 1 s 一次的 ping：网页关掉后能尽快发现，浮层才能跟着退出
+                    # Keep the SSE connection alive so browsers can detect a stalled link.
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
                     continue

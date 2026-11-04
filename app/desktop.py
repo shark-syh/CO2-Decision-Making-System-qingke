@@ -22,7 +22,6 @@ from app import __version__
 from app.browser import focus_window, open_url
 from app.config import load_settings, logs_dir
 from app.island import Island
-from app.pagewatch import PageWatcher
 from app.protocol import CheckResult, check_path as check_file
 from app.serial_source import SerialFeeder
 from app.server import (
@@ -282,14 +281,6 @@ def main(argv: list[str] | None = None) -> int:
                 f"没有找到 Edge / Chrome，默认浏览器可能是 IE，页面会显示异常。\n\n"
                 f"请复制下面的地址到 Edge 或 Chrome 打开：\n{url}",
             )
-
-    page_timer = None
-    if not args.no_browser and args.screenshot is None:
-        watcher = PageWatcher(hub, app.quit)
-        page_timer = QTimer()
-        page_timer.setInterval(500)
-        page_timer.timeout.connect(watcher.poll)
-        page_timer.start()
 
     if args.screenshot:
         def capture() -> None:
