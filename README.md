@@ -28,6 +28,10 @@ python tools/check_csv.py tests/fixtures/good_24h.csv --no-file
 python tools/acceptance.py                           # P5 自动验收 8 项 + 人工清单
 python tools/sim_device.py --out logs/SIM_today.csv --hours 24
 python tools/monitor.py --list                       # 到货后：python tools/monitor.py COM5
+
+# 分析层（离线）：反推 Q、TTC、剂量、温度代价、三策略回放
+python tools/analyze.py --in tests/fixtures/good_24h.csv --out out --schedule sim
+python tools/analyze.py --in D:\DATA --out out --n-person 45 --delta-t-out 8
 ```
 
 ## 打包（P3）
@@ -57,6 +61,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | `app/server.py` | 本地 HTTP + SSE + 数据中枢 `DataHub` |
 | `app/island.py` | 置顶浮层（原生 Qt，无动效） |
 | `app/desktop.py` | 入口：服务 + 浮层 + 浏览器；`--check` 校验模式 |
+| `app/analysis/` | 离线分析层：质量平衡、速率/TTC、剂量、温度代价、策略回放 |
+| `app/dataset.py` | CSV 读取与"非实测"判定（server 与分析层共用一套口径） |
 | `app/web/` | 主页面（HTML/CSS/JS + 本地 GSAP） |
 | `run.py` | 打包入口（PyInstaller 从这里分析依赖） |
 | `build/app.spec` | onefile / windowed 打包配置 |
@@ -64,9 +70,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | `assets/` | 图标与版本信息 |
 | `tools/` | 校验器、模拟装置、串口监视器 |
 | `tools/acceptance.py` | P5 自动验收：12 项里 8 项自动 + 4 项人工清单 |
+| `tools/analyze.py` | 分析 CLI：CSV → JSON（反推 / TTC / 剂量 / 回放） |
 | `evidence/acceptance.md` | 验收记录（自动项结果） |
 | `tests/fixtures/` | 12 个协议样例，含 10 个反例 |
 | `docs/protocol-v1.0.md` | 冻结的协议与校验规则 R1–R12 |
+| `docs/analysis.md` | 分析层规格：算法、单位、JSON 契约、已知局限 |
 | `docs/ui-design.md` | 主窗与浮层的设计规格 |
 | `docs/island-compat.md` | 浮层 DPI / 双屏 / 任务栏 / 全屏兼容矩阵 |
 | `docs/decisions.md` | 技术决策（含 D8：网页 + 原生浮层） |
@@ -84,6 +92,20 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\build\build.ps1
 | P5 冻结验收 | 自动项 8/12 通过；4 项人工待现场（`evidence/acceptance.md`）；冻结 tag 待干净机/真机 |
 | P6 真机联调 | 等硬件到货（串口/自检/吹气/拔插/校验） |
 | P7 材料 | 进行中：主界面/设置/浮层图已有；24h、告警浮层、check 报告、现场图待补 |
+| P8 分析层（v1.0 提前开工） | 代码完成：质量平衡反推 Q、滑动速率/TTC、暴露剂量、温度代价 α、B1/B2/P 回放；反演自检通过（Q 误差 1%、τ 误差 2%） |
+
+## 分析层（离线，v1.0）
+
+`app/analysis/` 把"数据 → 研究结论"这一步做成可复现的纯函数，`tools/analyze.py` 是它的命令行。
+
+- **反推**：闭窗段动态回归得 Q（m³/h）与人数估计；开窗段衰减得 τ 与 Q_open；稳态法交叉校验；
+- **预测**：最近 W 分钟斜率 → TTC（分钟），给出分级建议，并在历史上量出提前量与误差；
+- **指标**：暴露剂量 `D = Σ max(C−C_th,0)·Δt`（ppm·h），阈值用 `--c-th` 传，不写死；
+- **温度**：开窗事件的降温速率、多次事件叠加平均、有效热容系数 α（过原点回归标定）；
+- **回放**：B1 固定开窗 / B2 单阈值 / P 速率预测，输出剂量-开窗时长与帕累托前沿。
+
+三条口径（详见 `docs/analysis.md` §6）：回放是**模型推演**、不是三组对照实验；
+等效温降是线性外推、只用于策略间比较；`C_th` 取多少尚未拍板，代码里只有参数。
 
 ## 串口与预留
 

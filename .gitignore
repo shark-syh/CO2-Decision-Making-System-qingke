@@ -8,6 +8,7 @@ __pycache__/
 .pytest_tmp/
 pytest-of-hw/
 logs/
+out/
 check_report.txt
 config.ini
 

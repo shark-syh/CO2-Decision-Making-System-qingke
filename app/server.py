@@ -23,6 +23,7 @@ from typing import Iterable
 from app import __version__
 from app.browser import open_url
 from app.config import DEFAULTS, load_settings, logs_dir, save_settings, validate_settings
+from app.dataset import is_simulated, load_samples
 from app.protocol import Sample, error_code, parse_line
 from app.serial_source import SerialFeeder, list_ports
 from app.status import StatusMachine
@@ -68,29 +69,6 @@ def status_payload(snapshot) -> dict:
         "label": snapshot.label,
         "detail": snapshot.detail,
     }
-
-
-def load_samples(path: Path) -> list[Sample]:
-    samples: list[Sample] = []
-    text = path.read_bytes().decode("utf-8", errors="replace")
-    for line_no, line in enumerate(text.split("\n"), start=1):
-        parsed = parse_line(line, line_no)
-        if parsed.sample is not None:
-            samples.append(parsed.sample)
-    return samples
-
-
-def is_simulated(path: Path) -> bool:
-    """三条判定，任一命中即视为非实测（docs/decisions.md D4）。"""
-    parts = {part.lower() for part in path.parts}
-    if "tests" in parts and "fixtures" in parts:
-        return True
-    if path.name.upper().startswith("SIM_"):
-        return True
-    head = path.read_text(encoding="utf-8", errors="replace")[:2000]
-    if "# fw=" not in head:
-        return True
-    return "fw=sim" in head
 
 
 def load_mirror_samples(directory: str | Path, limit: int = 1440) -> list[Sample]:
