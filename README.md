@@ -1,6 +1,6 @@
 # 教室通风决策系统
 
-[![tests](https://github.com/shark-syh/CO--Decision-Making-System-qingke/actions/workflows/tests.yml/badge.svg)](https://github.com/shark-syh/CO--Decision-Making-System-qingke/actions/workflows/tests.yml)
+[![tests](https://github.com/shark-syh/CO2-Decision-Making-System-qingke/actions/workflows/tests.yml/badge.svg)](https://github.com/shark-syh/CO2-Decision-Making-System-qingke/actions/workflows/tests.yml)
 
 面向“没有风机、没有暖气、只能人工开窗”的教室，用低成本离线装置和 CO₂ 时序模型回答：**什么时候开窗、开多久。**
 
