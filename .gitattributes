@@ -6,5 +6,7 @@ tests/fixtures/bad_crlf.csv -text
 tests/fixtures/bad_bom.csv -text
 
 *.png binary
+*.jpg binary
 *.ico binary
 *.exe binary
+*.bat text eol=crlf

@@ -184,7 +184,6 @@
 ## 8. 怎么跑
 
 ```powershell
-cd vent
 .\.venv\Scripts\activate
 
 # 单个文件（样例用 sim 课表，人数与开窗时刻才算得准）

@@ -1,0 +1,1574 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>教室通风决策系统 · 作品速查（v0.8.3）</title>
+<meta name="description" content="2027 贵阳市青少年科技创新大赛作品速查：创新点、五层架构、关键数字、技术红线、答辩 FAQ、演示脚本。">
+<style>
+/* ============ 基础 ============ */
+:root{
+  --bg:#f4f2ec; --bg2:#ece9e0; --panel:#fffdf8; --panel2:#faf8f2;
+  --ink:#15181a; --ink2:#3d444b; --muted:#6f757c;
+  --line:#dcd7ca; --line2:#e9e4d8;
+  --green:#1c7a4c; --green2:#2f9c66; --green-soft:#e2f1e7;
+  --amber:#a26a12; --amber-soft:#fbefd6;
+  --red:#a02f2a; --red-soft:#fbe7e4;
+  --blue:#2b5f8a; --blue-soft:#e4eef7;
+  --hero:#11150f; --hero-ink:#eef1e6; --hero-muted:#a9b3a2;
+  --mono:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+  --sans:"Segoe UI",system-ui,-apple-system,"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;
+  --shadow:0 1px 0 rgba(21,24,26,.03),0 18px 40px -32px rgba(21,24,26,.55);
+  --rail:252px;
+}
+html[data-theme="dark"]{
+  --bg:#0d100d; --bg2:#111511; --panel:#151a15; --panel2:#111611;
+  --ink:#e8ece2; --ink2:#c2c9bc; --muted:#8b9486;
+  --line:#2a3129; --line2:#202620;
+  --green:#5cc28c; --green2:#7ad3a3; --green-soft:#13291c;
+  --amber:#e0aa54; --amber-soft:#2b2414;
+  --red:#e27c72; --red-soft:#2e1a17;
+  --blue:#85b4dc; --blue-soft:#14232f;
+  --hero:#080b08; --hero-ink:#eef1e6; --hero-muted:#9aa594;
+  --shadow:0 1px 0 rgba(0,0,0,.25),0 20px 44px -34px rgba(0,0,0,.9);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:var(--sans);font-size:15.5px;line-height:1.72;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+}
+::selection{background:var(--green);color:#fff}
+a{color:var(--green);text-decoration:none}
+a:hover{text-decoration:underline}
+h1,h2,h3,h4{margin:0;line-height:1.25;letter-spacing:-.01em;font-weight:700}
+p{margin:0 0 .9em}
+ul,ol{margin:0 0 1em;padding-left:1.25em}
+li{margin:.28em 0}
+code{font-family:var(--mono);font-size:.86em;background:var(--bg2);border:1px solid var(--line2);border-radius:5px;padding:.12em .38em;white-space:nowrap}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+:focus-visible{outline:2px solid var(--green2);outline-offset:3px;border-radius:3px}
+
+/* ============ 布局 ============ */
+.shell{display:grid;grid-template-columns:var(--rail) minmax(0,1fr)}
+.rail{
+  position:sticky;top:0;height:100vh;display:flex;flex-direction:column;
+  padding:26px 18px 18px;border-right:1px solid var(--line);
+  background:linear-gradient(180deg,var(--panel) 0%,var(--bg) 100%);
+  overflow:auto;z-index:30;
+}
+.brand{display:flex;gap:11px;align-items:flex-start;padding:0 6px 18px;border-bottom:1px solid var(--line2)}
+.brand-bar{width:5px;height:34px;border-radius:3px;background:var(--green);flex:none;margin-top:3px}
+.brand b{display:block;font-size:18px;letter-spacing:.01em}
+.brand span{display:block;font-size:11.5px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.nav{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.nav a{
+  display:flex;gap:10px;align-items:baseline;padding:8px 10px;border-radius:8px;
+  color:var(--ink2);font-size:13.5px;border:1px solid transparent;
+}
+.nav a .n{font-family:var(--mono);font-size:10.5px;color:var(--muted);width:18px;flex:none}
+.nav a:hover{background:var(--panel2);text-decoration:none;color:var(--ink)}
+.nav a.active{background:var(--green-soft);border-color:color-mix(in srgb,var(--green) 22%,transparent);color:var(--green);font-weight:600}
+.nav a.active .n{color:var(--green)}
+.rail-foot{margin-top:auto;padding:16px 6px 0;border-top:1px solid var(--line2);font-size:11.5px;color:var(--muted);line-height:1.6}
+.rail-foot .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:6px;vertical-align:1px}
+.main{min-width:0}
+.topbar{
+  position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:14px;
+  padding:10px 26px;background:color-mix(in srgb,var(--bg) 86%,transparent);
+  backdrop-filter:blur(14px);border-bottom:1px solid var(--line);
+}
+.topbar .where{font-size:12px;letter-spacing:.05em;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.search{position:relative;margin-left:auto;width:min(300px,42vw)}
+.search input{
+  width:100%;padding:8px 62px 8px 32px;border-radius:9px;border:1px solid var(--line);
+  background:var(--panel);color:var(--ink);font:inherit;font-size:13px;
+}
+.search input::placeholder{color:var(--muted)}
+.search .ico{position:absolute;left:10px;top:6px;width:16px;height:16px;color:var(--muted)}
+.search kbd{
+  position:absolute;right:8px;top:6px;font-family:var(--mono);font-size:10px;color:var(--muted);
+  border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 5px;background:var(--bg2);
+}
+.icon-btn{
+  width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:8px;
+  border:1px solid var(--line);background:var(--panel);color:var(--ink2);cursor:pointer;
+}
+.icon-btn:hover{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,var(--line))}
+.icon-btn svg{width:17px;height:17px}
+html[data-theme="dark"] .i-sun{display:none}
+html[data-theme="light"] .i-moon{display:none}
+.wrap{max-width:1120px;margin:0 auto;padding:0 26px 90px}
+
+/* ============ 封面 ============ */
+.hero{
+  position:relative;overflow:hidden;color:var(--hero-ink);
+  background:
+    radial-gradient(900px 420px at 82% -10%,rgba(92,194,140,.20),transparent 62%),
+    radial-gradient(620px 360px at 6% 110%,rgba(224,170,84,.10),transparent 60%),
+    var(--hero);
+  border-bottom:1px solid var(--line);
+}
+.hero::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(238,241,230,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(238,241,230,.045) 1px,transparent 1px);
+  background-size:46px 46px;
+  mask-image:linear-gradient(180deg,#000 0%,transparent 88%);
+}
+.hero-inner{position:relative;max-width:1120px;margin:0 auto;padding:58px 26px 66px}
+.eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:9px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--hero-muted)}
+.eyebrow .ping{width:7px;height:7px;border-radius:50%;background:#5cc28c;box-shadow:0 0 0 4px rgba(92,194,140,.15)}
+.hero h1{font-size:clamp(36px,5.4vw,62px);margin:18px 0 6px;letter-spacing:-.03em;color:#fff}
+.hero h1 em{font-style:normal;color:#5cc28c}
+.hero-sub{font-size:clamp(15px,1.5vw,18px);color:#cfd7c8;margin-bottom:20px}
+.hero-lead{max-width:760px;color:#b9c2b3;font-size:15px;line-height:1.85}
+.hero-lead b{color:#eef1e6;font-weight:600}
+.badges{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 0}
+.badge{
+  display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:4px 10px;border-radius:999px;
+  border:1px solid rgba(238,241,230,.18);background:rgba(238,241,230,.05);color:#d6ddcf;
+}
+.badge.green{border-color:rgba(92,194,140,.45);background:rgba(92,194,140,.10);color:#a8e6c2}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:9px;border:1px solid rgba(238,241,230,.22);
+  background:transparent;color:#eef1e6;font:inherit;font-size:13.5px;cursor:pointer;
+}
+.btn:hover{background:rgba(238,241,230,.08);text-decoration:none}
+.btn.primary{background:#5cc28c;border-color:#5cc28c;color:#0c1a12;font-weight:600}
+.btn.primary:hover{background:#74d2a1}
+.hero-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:38px 0 0;padding:0;border-top:1px solid rgba(238,241,230,.14)}
+.hero-meta div{padding:16px 16px 0 0}
+.hero-meta dt{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:#8f9a88;margin-bottom:6px}
+.hero-meta dd{margin:0;font-size:13.5px;color:#e7ecdf}
+
+/* ============ 指标条 ============ */
+.metrics{position:relative;z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;margin:-34px 0 0;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+.metric{background:var(--panel);padding:15px 16px 14px;min-height:104px;display:flex;flex-direction:column;justify-content:space-between}
+.metric .k{font-size:11px;letter-spacing:.04em;color:var(--muted)}
+.metric .v{font-family:var(--mono);font-size:clamp(20px,2.2vw,27px);letter-spacing:-.03em;line-height:1.1;color:var(--ink)}
+.metric .v small{font-family:var(--sans);font-size:11px;font-weight:400;color:var(--muted);letter-spacing:0}
+.metric .n{font-size:11px;color:var(--muted)}
+.metric.g .v{color:var(--green)}
+.metric.a .v{color:var(--amber)}
+
+/* ============ 区块 ============ */
+.section{padding-top:78px;scroll-margin-top:64px}
+.sec-head{display:flex;align-items:flex-start;gap:14px;margin-bottom:26px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+.sec-num{font-family:var(--mono);font-size:12px;color:var(--green);border:1px solid color-mix(in srgb,var(--green) 35%,transparent);border-radius:6px;padding:3px 7px;margin-top:5px;flex:none;background:var(--green-soft)}
+.sec-head h2{font-size:clamp(23px,2.6vw,30px)}
+.sec-head .sub{font-size:13px;color:var(--muted);margin:5px 0 0}
+.lede{font-size:16.5px;color:var(--ink2);max-width:820px;margin-bottom:22px}
+.reveal{opacity:0;transform:translateY(12px);transition:opacity .5s ease,transform .5s ease}
+.reveal.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.reveal{opacity:1;transform:none;transition:none}}
+
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:20px 20px 18px;box-shadow:var(--shadow)}
+.card h3{font-size:16px;margin-bottom:8px}
+.card p:last-child{margin-bottom:0}
+.card .label{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.card .label code{text-transform:none;letter-spacing:0}
+.card.flat{box-shadow:none;background:var(--panel2)}
+.callout{border-radius:12px;padding:16px 18px;border:1px solid var(--line);background:var(--panel2);font-size:14px}
+.callout p:last-child{margin-bottom:0}
+.callout.warn{border-left:3px solid var(--amber);background:var(--amber-soft);border-color:color-mix(in srgb,var(--amber) 25%,var(--line))}
+.callout.red{border-left:3px solid var(--red);background:var(--red-soft);border-color:color-mix(in srgb,var(--red) 25%,var(--line))}
+.callout.green{border-left:3px solid var(--green);background:var(--green-soft);border-color:color-mix(in srgb,var(--green) 25%,var(--line))}
+.callout .t{display:block;font-weight:700;font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+.callout.warn .t{color:var(--amber)} .callout.red .t{color:var(--red)} .callout.green .t{color:var(--green)}
+
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink2);white-space:nowrap}
+.chip.g{color:var(--green);border-color:color-mix(in srgb,var(--green) 30%,var(--line));background:var(--green-soft)}
+.chip.a{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,var(--line));background:var(--amber-soft)}
+.chip.r{color:var(--red);border-color:color-mix(in srgb,var(--red) 30%,var(--line));background:var(--red-soft)}
+.chip.b{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 30%,var(--line));background:var(--blue-soft)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+
+/* 电梯陈述 */
+.pitch{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:22px 24px 20px;box-shadow:var(--shadow)}
+.pitch::before{content:"“";position:absolute;left:14px;top:2px;font-size:54px;line-height:1;color:color-mix(in srgb,var(--green) 30%,transparent);font-family:Georgia,serif}
+.pitch blockquote{margin:0 0 14px;padding-left:30px;font-size:16.5px;line-height:1.9;color:var(--ink)}
+.pitch blockquote b{color:var(--green);font-weight:600}
+.pitch .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-left:30px}
+
+/* 问题卡 */
+.qcard{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:17px 18px;box-shadow:var(--shadow)}
+.qcard .qid{font-family:var(--mono);font-size:11px;color:var(--green);letter-spacing:.08em}
+.qcard h4{font-size:14.5px;margin:6px 0 8px}
+.qcard p{font-size:13.5px;color:var(--ink2);margin-bottom:10px}
+.qcard .ans{font-size:13px;border-top:1px dashed var(--line);padding-top:9px;color:var(--ink);display:flex;gap:8px;align-items:baseline}
+.qcard .ans b{font-family:var(--mono);color:var(--green);font-size:14px;white-space:nowrap}
+
+/* 创新点 */
+.innov{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px 22px 20px;box-shadow:var(--shadow);overflow:hidden}
+.innov .no{position:absolute;right:16px;top:8px;font-family:var(--mono);font-size:46px;line-height:1;color:var(--line2);font-weight:700}
+.innov h3{font-size:17px;padding-right:44px;margin-bottom:10px}
+.innov .claim{font-size:14px;color:var(--ink2);margin-bottom:14px}
+.innov dl{margin:0;display:grid;grid-template-columns:64px 1fr;gap:6px 10px;font-size:12.5px;border-top:1px solid var(--line2);padding-top:12px}
+.innov dt{color:var(--muted);letter-spacing:.02em}
+.innov dd{margin:0;color:var(--ink2)}
+.innov dd b{color:var(--ink)}
+
+/* 架构 */
+.arch{border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;box-shadow:var(--shadow)}
+.arch-row{display:grid;grid-template-columns:132px minmax(0,1fr) 168px;gap:16px;align-items:center;padding:15px 18px;border-bottom:1px solid var(--line2);position:relative}
+.arch-row:last-child{border-bottom:0}
+.arch-label b{display:block;font-size:14px}
+.arch-label span{font-size:10.5px;color:var(--muted);letter-spacing:.06em}
+.arch-row .body{display:flex;flex-wrap:wrap;gap:6px}
+.arch-row .out{font-size:11.5px;color:var(--muted);border-left:1px dashed var(--line);padding-left:14px;line-height:1.5}
+.arch-row .out b{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--green);margin-bottom:3px}
+.arch-row:nth-child(2){background:color-mix(in srgb,var(--green) 3%,transparent)}
+.arch-row .idx{position:absolute;left:5px;top:14px;font-family:var(--mono);font-size:9px;color:var(--line)}
+.arch-note{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;color:var(--muted);padding:12px 18px;background:var(--panel2);border-top:1px solid var(--line2)}
+.arch-note b{color:var(--ink2)}
+
+.flow{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.flow-box{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel)}
+.flow-box h4{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.flow-line{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12.5px;line-height:1.9}
+.flow-line .node{border:1px solid var(--line);background:var(--panel2);border-radius:6px;padding:2px 7px;font-family:var(--mono);font-size:11.5px;white-space:nowrap}
+.flow-line .arw{color:var(--muted);font-family:var(--mono)}
+.flow-line .node.live{border-color:color-mix(in srgb,var(--green) 35%,var(--line));color:var(--green);background:var(--green-soft)}
+.flow-line .node.off{border-color:color-mix(in srgb,var(--blue) 30%,var(--line));color:var(--blue);background:var(--blue-soft)}
+
+/* 表格 */
+.table-wrap{border:1px solid var(--line);border-radius:12px;overflow:auto;background:var(--panel);box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}
+.kv td:first-child{white-space:nowrap}
+th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line2);vertical-align:top}
+th{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:600;background:var(--panel2);position:sticky;top:0}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:color-mix(in srgb,var(--green) 3%,transparent)}
+td.mono,th.mono{font-family:var(--mono);font-size:12px;white-space:nowrap}
+td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+td .path{font-family:var(--mono);font-size:12px;color:var(--ink)}
+tr.is-hidden{display:none}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:4px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tag.r{color:var(--red);border-color:color-mix(in srgb,var(--red) 35%,var(--line));background:var(--red-soft)}
+.tag.g{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,var(--line));background:var(--green-soft)}
+.tag.a{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 35%,var(--line));background:var(--amber-soft)}
+
+/* 代码 */
+.code{position:relative;background:#12160f;color:#dfe6d6;border:1px solid #26301f;border-radius:10px;padding:14px 16px;font-family:var(--mono);font-size:12.5px;line-height:1.75;overflow:auto}
+.code .c{color:#7f8c74}
+.code .k{color:#8fd8a8}
+.code .v{color:#e0b877}
+.code .s{color:#9fc7e8}
+.code .copy{position:absolute;right:8px;top:8px}
+.copy{
+  font:inherit;font-size:11px;padding:3px 8px;border-radius:6px;cursor:pointer;
+  border:1px solid var(--line);background:var(--panel);color:var(--muted);
+}
+.code .copy{border-color:#33402a;background:#1b2117;color:#9aa891}
+.copy:hover{color:var(--green)}
+.copy.done{color:var(--green);border-color:var(--green)}
+html[data-theme="dark"] .code{background:#0b0e0a;border-color:#242c22}
+</style>
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="brand">
+      <div class="brand-bar"></div>
+      <div>
+        <b>教室通风</b>
+        <span>决策系统 · 速查</span>
+      </div>
+    </div>
+    <nav aria-label="章节导航">
+      <ul class="nav">
+        <li><a href="#overview"><span class="n">00</span>速览</a></li>
+        <li><a href="#pitch"><span class="n">01</span>一分钟版本</a></li>
+        <li><a href="#innovation"><span class="n">02</span>创新点</a></li>
+        <li><a href="#architecture"><span class="n">03</span>架构与模块</a></li>
+        <li><a href="#results"><span class="n">04</span>关键数字</a></li>
+        <li><a href="#decisions"><span class="n">05</span>决策与红线</a></li>
+        <li><a href="#faq"><span class="n">06</span>常见问题</a></li>
+        <li><a href="#demo"><span class="n">07</span>演示与排障</a></li>
+        <li><a href="#status"><span class="n">08</span>状态与材料</a></li>
+      </ul>
+    </nav>
+    <div class="rail-foot">
+      <div><span class="dot"></span>软件 v0.8.3 · 262 项测试</div>
+      <div style="margin-top:5px">材料 2026-11-19 提交<br>市赛初评 2026-12—2027-03</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="where" id="where">速览</div>
+      <div class="search">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="搜：剂量 / 串口 / 白屏 / 阈值" aria-label="全页搜索" autocomplete="off">
+        <kbd>/</kbd>
+      </div>
+      <button class="icon-btn" id="theme" type="button" aria-label="切换深浅色" title="切换深浅色">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </button>
+      <button class="icon-btn" id="print" type="button" aria-label="打印或存为 PDF" title="打印 / 存 PDF">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      </button>
+    </div>
+
+    <header class="hero" id="overview">
+      <div class="hero-inner">
+        <div class="eyebrow"><span class="ping"></span>2027 贵阳市青少年科技创新大赛 · 高龄组 · B 类 · 环境科学</div>
+        <h1>教室通风<em>决策</em>系统</h1>
+        <p class="hero-sub">基于 CO₂ 与温湿度时序 · 从「看数字」到「说人话」：何时开窗、开多久</p>
+        <p class="hero-lead">
+          一套约 <b>235 元</b> 的离线装置，连续记录教室 CO₂ 与温湿度；用<b>单区质量平衡</b>反推等效换气量，
+          用<b>滑动窗口速率</b>预测还有多久超标，把「凭经验开窗」变成<b>按需通风的可执行建议</b>——
+          并在同一批数据上回放比较固定开窗、阈值报警、速率预测三种策略。
+        </p>
+        <div class="badges">
+          <span class="badge green">● 已通过资格审核 · 进入市赛初评</span>
+          <span class="badge">软件 v0.8.3</span>
+          <span class="badge">262 项测试全绿</span>
+          <span class="badge">数据口径：仿真算例（已声明）</span>
+        </div>
+        <div class="hero-actions">
+          <a class="btn primary" href="#faq">直奔答辩 FAQ</a>
+          <button class="btn" type="button" data-copy="#pitchText">复制电梯陈述</button>
+          <a class="btn" href="#results">先看数字</a>
+        </div>
+        <dl class="hero-meta">
+          <div><dt>申报者</dt><dd>沙榆航（第一）· 韩宇豪</dd></div>
+          <div><dt>学校</dt><dd>贵阳市第二中学</dd></div>
+          <div><dt>指导教师</dt><dd>王维秀 · 付定涛 · 张文静</dd></div>
+          <div><dt>形式</dt><dd>集体作品（2 人）· 阶段性成果</dd></div>
+        </dl>
+      </div>
+    </header>
+
+    <div class="wrap">
+      <div class="metrics" aria-label="关键指标">
+        <div class="metric g"><span class="k">基础版器件成本</span><span class="v">¥235</span><span class="n">不依赖 WiFi / 云</span></div>
+        <div class="metric"><span class="k">采样间隔</span><span class="v">60<small> s</small></span><span class="n">NDIR 响应慢，无需更快</span></div>
+        <div class="metric"><span class="k">等效换气量（算例）</span><span class="v">202<small> / 1530</small></span><span class="n">闭窗 / 开窗 m³·h⁻¹</span></div>
+        <div class="metric a"><span class="k">TTC 平均提前量</span><span class="v">4.0<small> min</small></span><span class="n">命中 5/9 · MAE 5.8 min</span></div>
+        <div class="metric"><span class="k">暴露剂量（算例回放）</span><span class="v">9083<small> → 80</small></span><span class="n">B1 固定 vs P 预测 ppm·h</span></div>
+      </div>
+
+      <!-- 01 -->
+      <section class="section" id="pitch">
+        <div class="sec-head reveal">
+          <span class="sec-num">01</span>
+          <div><h2>一分钟版本</h2><p class="sub">先背这一段，再往下看细节。所有数字的口径见第 04 节。</p></div>
+        </div>
+
+        <div class="pitch reveal">
+          <blockquote id="pitchText">
+            我们用一套约 <b>235 元</b>、不联网的 ESP32 装置，每 60 秒记录一次教室的 CO₂ 与温湿度。
+            先用<b>单区质量平衡</b>把「测到一个数」变成可验证的换气量模型，再用<b>滑动窗口速率</b>预测
+            「还有多久超标」，最后把「降 CO₂」与「教室变冷」放在一起，给出<b>何时开窗、开多久</b>的建议。
+            同一批数据回放三种策略：固定开窗、阈值报警、速率预测——暴露剂量从 <b>9083</b> 降到 <b>80 ppm·h</b>，
+            代价是开窗次数从 9 次增加到 44 次。没有绝对最优，只有按场景取舍。
+          </blockquote>
+          <div class="row">
+            <button class="copy" type="button" data-copy="#pitchText">复制这段话</button>
+            <span class="chip">约 55 秒</span>
+            <span class="chip">答辩开场可直接用</span>
+          </div>
+        </div>
+
+        <div class="grid g3" style="margin-top:16px">
+          <div class="qcard reveal">
+            <div class="qid">Q1 · 定量关系</div>
+            <h4>CO₂ 到底攒得多快？</h4>
+            <p>人数、门窗、室内外温差各自贡献多少？能否用质量平衡把换气量反推出来？</p>
+            <div class="ans"><b>Q≈202 / 1530</b><span>闭窗 / 开窗 m³·h⁻¹，反演误差 &lt;5%</span></div>
+          </div>
+          <div class="qcard reveal">
+            <div class="qid">Q2 · 预测能力</div>
+            <h4>还能撑几分钟？</h4>
+            <p>用最近 10 分钟的上升速率外推，能否在超标前给出足够的提前量？</p>
+            <div class="ans"><b>4.0 min</b><span>平均提前量；命中 5/9，MAE 5.8 min</span></div>
+          </div>
+          <div class="qcard reveal">
+            <div class="qid">Q3 · 权衡优化</div>
+            <h4>开窗还是挨冻？</h4>
+            <p>教室没有取暖设备，开窗放走的热量用什么口径折算？哪种策略更划算？</p>
+            <div class="ans"><b>80 vs 9083</b><span>剂量差两个数量级，但开窗 44 次 vs 9 次</span></div>
+          </div>
+        </div>
+
+        <div class="callout warn reveal" style="margin-top:16px">
+          <span class="t">先把丑话说在前面</span>
+          <p>本机<b>没有教室实测采集文件</b>。报告第 5 章与上面的数字，全部由分析工具对 <code>good_24h.csv</code>（<code>app/sim.py</code> 按已知参数生成）真实计算得到，属<b>仿真算例</b>，用于验证方法与算法链路，<b>不是教室实测</b>。提交版报告已如实声明这一点；下一步必须用 SD 卡导出的真实 CSV 重跑并替换，供终评使用。答辩时必须主动说。</p>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section class="section" id="innovation">
+        <div class="sec-head reveal">
+          <span class="sec-num">02</span>
+          <div><h2>四个创新点</h2><p class="sub">对应报告第 8 章与 5.5 节。每条都准备一句「与谁不同」。</p></div>
+        </div>
+
+        <div class="grid g2">
+          <article class="innov reveal">
+            <span class="no">01</span>
+            <h3>受限场景下的离散决策</h3>
+            <p class="claim">把「连续调风量」翻译成「何时开窗、开多久」。</p>
+            <dl>
+              <dt>别人</dt><dd>需求控制通风（DCV）调风机风量，依赖机械通风与连续调节。</dd>
+              <dt>我们</dt><dd>面对无机械通风、无取暖的南方教室，唯一可执行动作是<b>开窗</b>——一个离散动作。</dd>
+              <dt>一句话</dt><dd>不是把 DCV 缩小，而是换了一个<b>控制变量</b>重新建模。</dd>
+            </dl>
+          </article>
+
+          <article class="innov reveal">
+            <span class="no">02</span>
+            <h3>预测 + 代价联合决策</h3>
+            <p class="claim">先算「还有多久超标」，再算「开窗要冷多少」。</p>
+            <dl>
+              <dt>别人</dt><dd>监测仪到阈值才报警，是事后提醒；报警时往往已经超标。</dd>
+              <dt>我们</dt><dd>滑动窗口斜率 → TTC（剩余时间），再与开窗室温降幅联合，给出提前量与时长。</dd>
+              <dt>一句话</dt><dd>从「现在多少」推进到「还来得及吗、要付多少代价」。</dd>
+            </dl>
+          </article>
+
+          <article class="innov reveal">
+            <span class="no">03</span>
+            <h3>用剂量与帕累托前沿评价策略</h3>
+            <p class="claim">不看某一刻是否达标，看「超标有多严重、开了多久窗」。</p>
+            <dl>
+              <dt>别人</dt><dd>以达标率、ROC/AUC 或单点浓度评价，区分度低且忽略人因成本。</dd>
+              <dt>我们</dt><dd>暴露剂量 <span class="num">D=Σmax(C−C<sub>th</sub>,0)·Δt</span>，加上开窗时长/次数，画帕累托前沿。</dd>
+              <dt>一句话</dt><dd>同一批数据回放三策略，把「代价」摆到台面上。</dd>
+            </dl>
+          </article>
+
+          <article class="innov reveal">
+            <span class="no">04</span>
+            <h3>低成本离线自治装置</h3>
+            <p class="claim">约 235 元，不联网，也能连续记录数周。</p>
+            <dl>
+              <dt>别人</dt><dd>商用监测仪多依赖 WiFi/云，单价高；摄像头方案有隐私顾虑。</dd>
+              <dt>我们</dt><dd>ESP32 + NDIR + 温湿度 + SD 卡 + 硬件时钟，本地缓存；只采环境数值。</dd>
+              <dt>一句话</dt><dd>教室没有 WiFi 也能跑；不采图像声音，隐私友好。</dd>
+            </dl>
+          </article>
+        </div>
+
+        <div class="callout reveal" style="margin-top:16px">
+          <span class="t">创新边界 · 自己先说</span>
+          <p>本作品的新颖性在<b>「已知原理在受限场景下的重组与本地化标定」</b>，不是原理性发现；硬件实现属常规工程，不构成创新依据。这句话写在报告 7.4，答辩时主动说，比被评委问出来好。</p>
+        </div>
+      </section>
+
+      <!-- 03 -->
+      <section class="section" id="architecture">
+        <div class="sec-head reveal">
+          <span class="sec-num">03</span>
+          <div><h2>五层架构与模块</h2><p class="sub">自上而下看「谁给谁什么」，自下而上看「数据怎么变成建议」。</p></div>
+        </div>
+
+        <div class="arch reveal">
+          <div class="arch-row">
+            <div class="arch-label"><b>交互层</b><span>给人看</span></div>
+            <div class="body"><span class="chip">浏览器主页面</span><span class="chip">Qt 置顶浮层</span><span class="chip">--check 校验报告</span></div>
+            <div class="out"><b>输出</b>读数 · 曲线 · 建议 · 六态状态</div>
+          </div>
+          <div class="arch-row">
+            <div class="arch-label"><b>决策层</b><span>说人话</span></div>
+            <div class="body"><span class="chip">分级提示（1000/2000）</span><span class="chip">开窗时长</span><span class="chip">温度预算</span><span class="chip">策略回放 B1/B2/P</span></div>
+            <div class="out"><b>输出</b>「现在开窗 5 分钟，优先对侧穿堂」</div>
+          </div>
+          <div class="arch-row">
+            <div class="arch-label"><b>模型层</b><span>算关系</span></div>
+            <div class="body"><span class="chip">质量平衡 Q / τ</span><span class="chip">窗口速率</span><span class="chip">TTC</span><span class="chip">暴露剂量</span><span class="chip">温度代价 α</span></div>
+            <div class="out"><b>输出</b>Q · TTC · D · ΔT（离线纯函数）</div>
+          </div>
+          <div class="arch-row">
+            <div class="arch-label"><b>数据层</b><span>洗干净</span></div>
+            <div class="body"><span class="chip">protocol.py 唯一解析</span><span class="chip">R1–R12 校验</span><span class="chip">Sample</span><span class="chip">DataHub</span><span class="chip">环形缓冲</span><span class="chip">SSE</span></div>
+            <div class="out"><b>输出</b>干净样本流 + 明确状态</div>
+          </div>
+          <div class="arch-row">
+            <div class="arch-label"><b>感知层</b><span>采数据</span></div>
+            <div class="body"><span class="chip">ESP32-S3</span><span class="chip">NDIR CO₂</span><span class="chip">温湿度</span><span class="chip">硬件时钟</span><span class="chip">MicroSD</span></div>
+            <div class="out"><b>输出</b>每 60 s 一行 CSV，离线自治</div>
+          </div>
+          <div class="arch-note">
+            <span class="tag g">关键</span>
+            <div>v0.8.3 的<b>实时链路只负责显示与规则提示</b>；Q、TTC、剂量、温度代价、三策略回放全部在<b>离线分析层</b>计算（决策 D9）。这样同一份 CSV 两次跑出的 JSON 逐字节一致，过程可复现。</div>
+          </div>
+        </div>
+
+        <div class="flow reveal">
+          <div class="flow-box">
+            <h4>实时链路 · 只显示</h4>
+            <div class="flow-line">
+              <span class="node">传感器</span><span class="arw">→</span>
+              <span class="node">串口 / CSV</span><span class="arw">→</span>
+              <span class="node live">protocol.py</span><span class="arw">→</span>
+              <span class="node">Sample</span><span class="arw">→</span>
+              <span class="node">DataHub</span><span class="arw">→</span>
+              <span class="node">页面 / 浮层</span>
+            </div>
+          </div>
+          <div class="flow-box">
+            <h4>离线链路 · 出结论</h4>
+            <div class="flow-line">
+              <span class="node">CSV</span><span class="arw">→</span>
+              <span class="node off">analysis/*</span><span class="arw">→</span>
+              <span class="node">稳定 JSON</span><span class="arw">→</span>
+              <span class="node">报告 / 图表</span>
+            </div>
+          </div>
+        </div>
+
+        <h3 style="margin:34px 0 12px;font-size:16px">模块地图</h3>
+        <div class="table-wrap reveal">
+          <table>
+            <thead><tr><th>文件</th><th class="num">约行数</th><th>职责</th><th>约束 / 坑</th></tr></thead>
+            <tbody>
+              <tr data-search="protocol 解析 校验 R1 R12 CSV 串口"><td class="mono">app/protocol.py</td><td class="num">430</td><td>唯一解析入口：CSV + 串口，R1–R12 校验</td><td>坏行不猜、不修；ERROR 退出码 1</td></tr>
+              <tr data-search="status 状态机 预热 200 中断 90"><td class="mono">app/status.py</td><td class="num">160</td><td>六态状态机</td><td>预热 200 s、中断 90 s</td></tr>
+              <tr data-search="store 环形缓冲 镜像日志"><td class="mono">app/store.py</td><td class="num">115</td><td>环形缓冲 + 按天镜像日志</td><td>只追加，不改写原始记录</td></tr>
+              <tr data-search="config ini 配置 注册表"><td class="mono">app/config.py</td><td class="num">156</td><td>config.ini 读写与校验</td><td>放 exe 同目录，不写注册表（D5）</td></tr>
+              <tr data-search="serial 串口 只读 DTR 重连"><td class="mono">app/serial_source.py</td><td class="num">100</td><td>串口只读、拔插 2 s 重连</td><td>不发送任何字节（D1）</td></tr>
+              <tr data-search="dataset 读取 非实测 判定 水印"><td class="mono">app/dataset.py</td><td class="num">—</td><td>CSV 读取 + 「非实测」判定</td><td>server 与分析层共用同一口径（D4）</td></tr>
+              <tr data-search="server HTTP SSE DataHub 数据中枢"><td class="mono">app/server.py</td><td class="num">585</td><td>本地 HTTP + SSE + 数据中枢</td><td>只绑本机，不外联</td></tr>
+              <tr data-search="island 浮层 置顶 不夺焦"><td class="mono">app/island.py</td><td class="num">190</td><td>原生 Qt 置顶浮层</td><td>置顶、不夺焦、无动效</td></tr>
+              <tr data-search="desktop 入口 check 浏览器"><td class="mono">app/desktop.py</td><td class="num">279</td><td>入口、--check、拉起浏览器</td><td>优先 Edge/Chrome</td></tr>
+              <tr data-search="sim 仿真 样例 教室模型"><td class="mono">app/sim.py</td><td class="num">84</td><td>确定性教室模型，生成算例</td><td>生成的数据必须标「模拟」</td></tr>
+              <tr data-search="analysis balance rate predict dose thermal replay 分析"><td class="mono">app/analysis/*</td><td class="num">—</td><td>balance / rate / predict / dose / thermal / replay</td><td>纯函数、稳定 JSON、无 NaN</td></tr>
+              <tr data-search="ai 离线 讲解 问答 答辩 数字回查"><td class="mono">app/ai/*</td><td class="num">—</td><td>离线讲解 / 问答 / 答辩模拟 + 数字回查</td><td>不进实时链路（D12）</td></tr>
+              <tr data-search="web 页面 canvas 图表 gsap sse"><td class="mono">app/web/*</td><td class="num">—</td><td>主页面：Canvas 图表 + SSE + 本地 GSAP</td><td>需 Edge/Chrome，IE11 白屏</td></tr>
+              <tr data-search="tools 校验 模拟 监视 验收 分析 命令行"><td class="mono">tools/*</td><td class="num">—</td><td>check_csv / sim_device / monitor / acceptance / analyze / ai</td><td>每个都有 --help</td></tr>
+              <tr data-search="tests 测试 pytest 契约 样例 反例"><td class="mono">tests/</td><td class="num">262</td><td>pytest 契约测试</td><td>12 个协议样例，含 10 个反例</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:34px 0 12px;font-size:16px">数据协议 v1.0（已冻结）</h3>
+        <div class="grid g2">
+          <div class="reveal">
+            <div class="code" style="margin-bottom:10px">
+              <button class="copy" type="button" data-copy="#protoLine">复制样例</button>
+              <div id="protoLine">2026-11-03 08:15:00,612,21.4,48.2,1</div>
+              <div class="c">└──────┬──────┘ └┬┘ └─┬─┘ └─┬─┘ └ seq（每文件从 1 严格 +1）</div>
+              <div class="c">      时间戳      CO₂  温度   湿度</div>
+            </div>
+            <ul class="small" style="color:var(--ink2)">
+              <li>一行一条样本，<b>不写列名行</b>；字段：<code>ts,co2_ppm,temp_c,rh_pct,seq</code></li>
+              <li>缺失值<b>只能留空</b>（<code>,,</code>）：不补 0、不插值（D2，红线）</li>
+              <li>串口 115200 8N1，软件<b>只读</b>；拔插 2 s 重连</li>
+            </ul>
+          </div>
+          <div class="reveal">
+            <div class="card flat">
+              <div class="label">R1–R12 校验（节选，全量见 docs/protocol-v1.0.md）</div>
+              <div class="chips">
+                <span class="chip">R1 5 段</span><span class="chip">R2 时间戳格式</span>
+                <span class="chip">R3 文件名日期</span><span class="chip">R4 严格递增</span>
+                <span class="chip">R5 400–5000 ppm</span><span class="chip">R6/R7 温湿度</span>
+                <span class="chip">R8 seq 连续</span><span class="chip">R9 CRLF</span>
+                <span class="chip">R10 无 BOM</span><span class="chip">R11 间隔 58–62 s</span>
+                <span class="chip">R12 覆盖率</span><span class="chip r">0 单独报错</span>
+              </div>
+              <p class="small muted" style="margin-top:12px">校验失败不猜、不修，直接报行号；<code>--check</code> 退出码 1。坏行连续 3 条 → 状态机进 ERROR。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-top:14px">
+          <div class="card reveal">
+            <div class="label">六态状态机</div>
+            <div class="chips" style="margin-bottom:10px">
+              <span class="chip">NO_SOURCE</span><span class="chip a">WAITING &lt;200 s</span>
+              <span class="chip g">LIVE ≤90 s</span><span class="chip a">STALE &gt;90 s</span>
+              <span class="chip">OFFLINE</span><span class="chip r">ERROR</span>
+            </div>
+            <p class="small" style="margin:0;color:var(--ink2)">装置上电前 3 分钟只打 <code>#</code> 调试行，属正常预热；不要在这时判断「坏了」。ERROR 来自 <code># ERR code=SD_INIT|SD_WRITE|CO2_TIMEOUT|I2C_FAIL</code>。</p>
+          </div>
+          <div class="card reveal">
+            <div class="label">四个物理量，四个公式</div>
+            <div class="code" style="font-size:12px;background:transparent;border-color:var(--line);color:var(--ink);padding:10px 12px">
+V·dC/dt = G·n − Q·(C − C_out)　<span class="c">质量平衡</span><br>
+TTC = (C_th − C_now) / rate　<span class="c">剩余时间</span><br>
+D = Σ max(C − C_th, 0)·Δt　<span class="c">暴露剂量</span><br>
+ΔT = α·Q·ΔT_out·t / V　<span class="c">温度代价</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 -->
+      <section class="section" id="results">
+        <div class="sec-head reveal">
+          <span class="sec-num">04</span>
+          <div><h2>关键数字</h2><p class="sub">全部来自 <code>good_24h.csv</code> 的计算结果，属仿真算例。带 * 的是线性外推，只能横向比较。</p></div>
+        </div>
+
+        <div class="callout red reveal">
+          <span class="t">数据来源声明 · 答辩主动讲</span>
+          <p>本机<b>没有教室实测采集文件</b>。本章与报告第 5 章的数字，均由分析工具对仿真算例 <code>good_24h.csv</code>（<code>app/sim.py</code> 生成）真实计算得到，用于验证方法与算法链路，<b>属仿真算例而非教室实测</b>。提交版报告已如实声明；下一步必须用 SD 卡导出的真实 CSV 重跑，并整体替换数字与图件。</p>
+        </div>
+
+        <div class="grid g2" style="margin-top:16px;align-items:start">
+          <div class="table-wrap reveal">
+            <table style="min-width:0">
+              <thead><tr><th>算法反演自检</th><th class="num">真值</th><th class="num">反推</th><th class="num">误差</th></tr></thead>
+              <tbody>
+                <tr><td>闭窗换气量 Q</td><td class="num">200 m³/h</td><td class="num">202</td><td class="num" style="color:var(--green)">+1.0%</td></tr>
+                <tr><td>开窗时间常数 τ</td><td class="num">7.16 min</td><td class="num">7.0</td><td class="num" style="color:var(--green)">−2.2%</td></tr>
+                <tr><td>开窗换气量 Q</td><td class="num">1500 m³/h</td><td class="num">1530</td><td class="num" style="color:var(--green)">+2.0%</td></tr>
+                <tr><td>B1 回放剂量</td><td class="num">9173 ppm·h</td><td class="num">9083</td><td class="num" style="color:var(--green)">−1.0%</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card reveal">
+            <div class="label">为什么这张表最重要</div>
+            <p style="font-size:13.5px">先用<b>已知真值</b>的合成数据跑一遍：算法能把 200 反推回 202、把 7.16 反推回 7.0，才敢用在真实数据上。这是「可复现」的自证，不是结果本身。</p>
+            <p style="font-size:13.5px;margin-bottom:0">答辩时如果被问「你凭什么信这个模型」，先指这张表，再讲三种反推方法互为校验：<b>动态回归、稳态法、衰减法</b>；三者相差过大就说明该段不满足假设，如实剔除。</p>
+          </div>
+        </div>
+
+        <h3 style="margin:32px 0 12px;font-size:16px">三种策略回放（同一批数据、同一房间模型）</h3>
+        <div class="table-wrap reveal">
+          <table>
+            <thead><tr><th>策略</th><th class="num">暴露剂量 ppm·h</th><th class="num">开窗总时长 min</th><th class="num">开窗次数</th><th class="num">预计温降 ℃*</th></tr></thead>
+            <tbody>
+              <tr><td><b>B1</b> 固定时间开窗（按课表）</td><td class="num">9083</td><td class="num">225</td><td class="num">9</td><td class="num">17.2</td></tr>
+              <tr><td><b>B2</b> 单阈值报警（超了才开）</td><td class="num">106</td><td class="num">418</td><td class="num">38</td><td class="num">31.9</td></tr>
+              <tr><td><b>P</b> 速率预测（本方法）</td><td class="num" style="color:var(--green);font-weight:700">80</td><td class="num">400</td><td class="num">44</td><td class="num">30.6</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card reveal" style="margin-top:12px">
+          <div class="label">剂量对比 · 对数刻度（越短越好）</div>
+          <svg class="dosechart" viewBox="0 0 700 182" role="img" aria-label="B1 固定开窗 9083、B2 单阈值 106、P 速率预测 80 ppm·h 的对数刻度对比">
+            <g style="stroke:var(--line2)" stroke-width="1" stroke-dasharray="3 4">
+              <line x1="110" y1="18" x2="110" y2="150"/>
+              <line x1="290" y1="18" x2="290" y2="150"/>
+              <line x1="470" y1="18" x2="470" y2="150"/>
+              <line x1="650" y1="18" x2="650" y2="150"/>
+            </g>
+            <g style="fill:var(--muted)" font-size="11" font-family="ui-monospace,Consolas,monospace" text-anchor="middle">
+              <text x="110" y="170">10</text>
+              <text x="290" y="170">100</text>
+              <text x="470" y="170">1 000</text>
+              <text x="650" y="170">10 000</text>
+              <text x="650" y="12" text-anchor="end" font-size="10">ppm·h</text>
+            </g>
+            <g font-size="12" style="fill:var(--ink2)" text-anchor="end" font-family="Segoe UI,Microsoft YaHei,sans-serif">
+              <text x="100" y="40">B1 固定</text>
+              <text x="100" y="82">B2 阈值</text>
+              <text x="100" y="124">P 预测</text>
+            </g>
+            <rect x="110" y="30" width="532.5" height="11" rx="5.5" fill="#7d8a76"/>
+            <rect x="110" y="72" width="184.6" height="11" rx="5.5" style="fill:var(--amber)"/>
+            <rect x="110" y="114" width="162.6" height="11" rx="5.5" style="fill:var(--green)"/>
+            <g font-size="11.5" font-family="ui-monospace,Consolas,monospace" font-weight="700">
+              <text x="636" y="40" text-anchor="end" fill="#fff">9083</text>
+              <text x="302" y="82" style="fill:var(--amber)">106</text>
+              <text x="280" y="124" style="fill:var(--green)">80</text>
+            </g>
+          </svg>
+          <div class="grid g2" style="margin-top:10px">
+            <div>
+              <p style="font-size:13.5px;margin-bottom:6px"><b>怎么读：</b>P 把剂量压到 B1 的 <span class="num">1/113</span>，但开窗次数从 9 次涨到 44 次；B2 与 P 剂量同量级，却多开 18 分钟、少 6 次。</p>
+              <p style="font-size:13.5px;margin-bottom:0"><b>帕累托前沿：</b>在「剂量—开窗总时长」平面上是 <b>B1 与 P</b>；B2 被 P 支配（剂量更高、总时长更长）。但 B2 次数更少，<b>人因成本</b>不在二维图里，必须单独说。</p>
+            </div>
+            <div class="callout warn" style="font-size:13px">
+              <span class="t">必须补的一句</span>
+              <p style="margin:0">这是<b>同一房间模型下的策略推演</b>，不是三组对照实验。实测数据只说明「实际发生了什么」；B1/B2/P 的差异来自模型，不能写成「我们做了三组对照」。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-top:14px;align-items:start">
+          <div class="card reveal">
+            <div class="label">预测能力（TTC）</div>
+            <p style="font-size:13.5px;margin-bottom:8px">9 次超标事件中可用 <b>5</b> 次：平均提前 <b class="num">4.0 min</b>，平均绝对误差 <b class="num">5.8 min</b>，命中率 <b class="num">55.6%</b>。</p>
+            <p style="font-size:13px;color:var(--muted);margin-bottom:0">误报集中在课间浓度没降下来、本来就「没有提前量」的工况（算例中 4/9 场）。所以报告写的是「初步可用、稳定性待真实数据检验」，不是「准确预测」。</p>
+          </div>
+          <div class="card reveal">
+            <div class="label">窗口敏感性 · 为什么默认 10 分钟</div>
+            <table style="min-width:0;font-size:12.5px">
+              <thead><tr><th>窗口 W</th><th class="num">可用/总</th><th class="num">提前量</th><th class="num">MAE</th></tr></thead>
+              <tbody>
+                <tr><td>5 min</td><td class="num">8/9</td><td class="num">4.5 min</td><td class="num">2.1 min</td></tr>
+                <tr><td><b>10 min</b></td><td class="num">5/9</td><td class="num">4.0 min</td><td class="num">5.8 min</td></tr>
+              </tbody>
+            </table>
+            <p class="small muted" style="margin:8px 0 0">短窗口更灵敏但更抖；长窗口更稳但提前量被吃掉。报告选择 10 min，并如实给出敏感性对比。</p>
+          </div>
+        </div>
+
+        <h3 style="margin:32px 0 12px;font-size:16px">答辩前要背下来的 12 个数</h3>
+        <div class="table-wrap reveal">
+          <table>
+            <thead><tr><th>数字</th><th>含义</th><th>出处 / 备注</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">235 元</td><td>基础版器件成本</td><td>主控 40×2、CO₂ 75、温湿度 10×2、显示告警 25、电源外壳线材 35</td></tr>
+              <tr><td class="mono">60 s</td><td>采样间隔</td><td>NDIR 响应慢，高频无意义</td></tr>
+              <tr><td class="mono">202 / 1530</td><td>闭窗 / 开窗等效换气量 m³·h⁻¹</td><td>τ 分别约 53 / 7 min（算例）</td></tr>
+              <tr><td class="mono">0.79</td><td>CO₂ 速率与人数的 Spearman ρ</td><td>算例 445 组窗口</td></tr>
+              <tr><td class="mono">4.0 / 5.8 / 55.6%</td><td>TTC 提前量 / MAE / 命中率</td><td>9 次事件可用 5 次，W=10 min</td></tr>
+              <tr><td class="mono">0.054</td><td>温度代价系数 α</td><td>R²=0.996，过原点回归标定</td></tr>
+              <tr><td class="mono">9083 / 106 / 80</td><td>B1 / B2 / P 暴露剂量 ppm·h</td><td>算例回放</td></tr>
+              <tr><td class="mono">225 / 418 / 400</td><td>三策略开窗总时长 min</td><td>同上</td></tr>
+              <tr><td class="mono">9 / 38 / 44</td><td>三策略开窗次数</td><td>人因成本，别漏</td></tr>
+              <tr><td class="mono">17.2* / 31.9* / 30.6*</td><td>预计温降 ℃</td><td>*线性外推，仅横向比较</td></tr>
+              <tr><td class="mono">262</td><td>pytest 项数，全绿</td><td>协议 12 样例，含 10 反例</td></tr>
+              <tr><td class="mono">2026-11-19</td><td>材料定稿提交</td><td>数据截止 11-13；终评前继续完善</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 05 -->
+      <section class="section" id="decisions">
+        <div class="sec-head reveal">
+          <span class="sec-num">05</span>
+          <div><h2>技术决策与红线</h2><p class="sub">队友改代码、改材料前先看这张表；带「红线」的三条不可推翻。</p></div>
+        </div>
+
+        <div class="filterbar reveal" id="decFilter" role="group" aria-label="筛选决策类型">
+          <button class="fchip on" type="button" data-kind="all">全部 12</button>
+          <button class="fchip" type="button" data-kind="red">红线 3</button>
+          <button class="fchip" type="button" data-kind="eng">工程 5</button>
+          <button class="fchip" type="button" data-kind="std">口径 4</button>
+        </div>
+
+        <div class="table-wrap reveal">
+          <table>
+            <thead><tr><th style="width:52px">编号</th><th style="width:26%">决策</th><th>为什么（一句话）</th><th style="width:72px">类型</th></tr></thead>
+            <tbody id="decBody">
+              <tr data-kind="eng"><td class="mono">D1</td><td>串口<b>只读</b>，不发送任何字节</td><td>不给装置增加失败面，也不冒改固件的风险；装置只负责记录。</td><td><span class="tag">工程</span></td></tr>
+              <tr data-kind="red"><td class="mono">D2</td><td>空值显示 <code>—</code>，<b>不插值、不补 0</b></td><td>0 ppm 与「没有读数」是两件事；补 0 会伪造出一次「极干净」的污染，直接污染剂量积分。</td><td><span class="tag r">红线</span></td></tr>
+              <tr data-kind="eng"><td class="mono">D3</td><td>串口与 CSV <b>共用同一条解析链路</b></td><td>两套解析必然随时间漂移；同一份数据必须得到同一结论。</td><td><span class="tag">工程</span></td></tr>
+              <tr data-kind="red"><td class="mono">D4</td><td>模拟 / 回放<b>必须打「非实测」水印</b></td><td>防止把回放当实测。三条判定：路径含 <code>tests+fixtures</code>、文件名 <code>SIM_</code>、2000 字符内无 <code># fw=</code> 或含 <code>fw=sim</code>。</td><td><span class="tag r">红线</span></td></tr>
+              <tr data-kind="eng"><td class="mono">D5</td><td><code>config.ini</code> 放 exe 同目录，<b>不写注册表</b></td><td>U 盘可运行、免安装、排障时直接看文件。</td><td><span class="tag">工程</span></td></tr>
+              <tr data-kind="eng"><td class="mono">D6</td><td>1000 / 2000 阈值<b>仅作显示参数</b></td><td>阈值取多少尚未拍板，先不让它绑死逻辑；判断一律走 <code>C_th</code> 参数。</td><td><span class="tag">工程</span></td></tr>
+              <tr data-kind="std"><td class="mono">D7</td><td>协议 <b>11-06 冻结</b></td><td>硬件与软件并行开发，接口必须先定；冻结后只加不改。</td><td><span class="tag a">口径</span></td></tr>
+              <tr data-kind="eng"><td class="mono">D8</td><td>网页显示 + <b>原生 Qt 浮层</b></td><td>QtWebEngine 在本机崩溃过，不再赌；浮层用原生控件，稳定优先。</td><td><span class="tag">工程</span></td></tr>
+              <tr data-kind="std"><td class="mono">D9</td><td>分析层<b>离线运行</b>、纯函数</td><td>实时链路只显示；离线才能保证同一 CSV 两次跑出逐字节一致的 JSON。</td><td><span class="tag a">口径</span></td></tr>
+              <tr data-kind="std"><td class="mono">D10</td><td>斜率 ≤0 时 TTC 返回 <code>None</code>，<code>C_th</code> 参数化</td><td>返回 +∞ 会污染统计；「无需通风」和「马上超标」是两种状态，不能混。</td><td><span class="tag a">口径</span></td></tr>
+              <tr data-kind="red"><td class="mono">D11</td><td>三策略回放必须标注<b>「模型推演」</b></td><td>回放不是对照实验；把推演写成实验，是科学性错误，不是措辞问题。</td><td><span class="tag r">红线</span></td></tr>
+              <tr data-kind="std"><td class="mono">D12</td><td>AI 只做<b>离线解释</b>，不进实时与决策</td><td>教室没有 WiFi；AI 输出必须做数字回查，防幻觉，不参与计算。</td><td><span class="tag a">口径</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 style="margin:32px 0 12px;font-size:16px">口径纪律：这六句话不要出口</h3>
+        <div class="table-wrap reveal">
+          <table>
+            <thead><tr><th style="width:44%">❌ 不要说</th><th>✅ 改成</th></tr></thead>
+            <tbody>
+              <tr><td>「我们实测了 24 小时」</td><td>「我们用仿真算例验证了 24 小时的算法链路；实测是下一阶段任务。」</td></tr>
+              <tr><td>「做了三组对照实验」</td><td>「在同一房间模型下回放了三种策略。」</td></tr>
+              <tr><td>「教室会冷 30 度」</td><td>「等效温降是线性外推，只用于策略间横向比较。」</td></tr>
+              <tr><td>「AI 帮我们做决策」</td><td>「AI 只做离线讲解、问答与数字回查，不进实时链路。」</td></tr>
+              <tr><td>「精度 ±20 ppm」</td><td>「传感器未做完整计量标定，读数用于相对变化与趋势。」</td></tr>
+              <tr><td>「填补空白 / 国内首创」</td><td>「已知原理在受限场景下的重组与本地化标定。」</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 06 -->
+      <section class="section" id="faq">
+        <div class="sec-head reveal">
+          <span class="sec-num">06</span>
+          <div><h2>常见问题 · 答辩口径</h2><p class="sub">绿色框里是能直接说出口的一句话；展开看理由。按分组筛选，或直接用顶部搜索。</p></div>
+        </div>
+
+        <div class="filterbar reveal" id="faqFilter" role="group" aria-label="筛选 FAQ 分组">
+          <button class="fchip on" type="button" data-group="all">全部</button>
+          <button class="fchip" type="button" data-group="data">数据与结论</button>
+          <button class="fchip" type="button" data-group="method">方法与模型</button>
+          <button class="fchip" type="button" data-group="compare">对比与创新</button>
+          <button class="fchip" type="button" data-group="eng">工程与演示</button>
+          <button class="fchip" type="button" data-group="contest">参赛与材料</button>
+        </div>
+
+        <div class="faq-list" id="faqList">
+          <div class="faq-group" data-faq-group="data">
+            <h3>数据与结论</h3>
+
+            <details class="faq" data-group="data" data-search="实测 仿真 算例 数据来源 真实数据">
+              <summary><span class="q">这些数字是实测的吗？</span><span class="tag r">必问</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>不是实测，是仿真算例；它验证的是算法链路，真实数据是下一阶段任务。</p>
+                <p>本机没有教室实测采集文件。报告第 5 章的数字全部由分析工具对 <code>good_24h.csv</code>（<code>app/sim.py</code> 按已知参数生成）计算得到。报告 5 章开头、4.2 节和结论里都写了这一点，没有把它包装成实测。</p>
+                <p>为什么敢用：先用已知真值的合成数据做反演自检，算法能把 Q=200 反推成 202、τ=7.16 反推成 7.0，误差 &lt;5%，才说明链路是通的。真实 CSV 到位后，用同一条命令重跑即可整体替换。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="data" data-search="没有实测 作品成立 装置 链路 完成度">
+              <summary><span class="q">没有实测数据，作品还成立吗？</span><span class="tag">高频</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>成立的是「装置 + 协议 + 算法链路」，实测数据是下一阶段的验证任务，不是作品的全部。</p>
+                <p>已经跑通的部分：硬件方案与器件清单、冻结的数据协议与 R1–R12 校验、262 项自动测试、桌面端与网页、离线分析层（Q/τ、TTC、剂量、温度代价、三策略回放）、稳定 JSON 与验收记录。缺的是「真实教室的一批 CSV」和「传感器计量标定」，这两项都写在局限与下一步里。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="data" data-search="暴露剂量 达标率 超标 指标 为什么">
+              <summary><span class="q">为什么用「暴露剂量」，不看达标率？</span><span class="tag">高频</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>满员闭窗时，任何策略都很难「持续达标」，达标率区分不出好坏；剂量能区分「超一点、超很久」和「超很多」。</p>
+                <p>方案研讨时按 45 人、闭窗估算，CO₂ 约 7 分钟就能破 1000 ppm。这时「有没有超标」几乎恒为真，达标率没有区分度；改成 <span class="num">D = Σ max(C − C<sub>th</sub>, 0)·Δt</span>（ppm·h），把超标的<b>幅度</b>和<b>持续时间</b>一起算进去，策略差异才显出来。</p>
+                <p>剂量积分遇到空值就断开、相邻间隔 &gt;180 s 不计——不做「补 0 再积分」这种自欺欺人的处理。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="data" data-search="剂量 差 100 倍 可信 回放 9083 80">
+              <summary><span class="q">三策略剂量差 100 倍，可信吗？</span><span class="tag">追问</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>差两个数量级是因为 B1 完全不看浓度；这是模型推演的上限差距，不是实测结果。</p>
+                <p>B1 按课表开窗，人多时窗可能刚关，浓度一路冲到 3000 ppm 以上；P 在 TTC 到点前就开，峰值被压在 1000 附近。剂量是「超出阈值的面积」，峰值差 3 倍、持续时间差数倍，积分后差两个数量级是合理的。</p>
+                <p>但要注意：P 的 80 ppm·h 依赖模型里的房间参数与人数曲线；真实教室的开门、走动、课间换气都会改变结果。所以它只能说明「预测式策略有数量级上的潜力」，不能承诺「装了就降到 80」。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="faq-group" data-faq-group="method">
+            <h3>方法与模型</h3>
+
+            <details class="faq" data-group="method" data-search="质量平衡 单区 模型 假设 凭什么">
+              <summary><span class="q">质量平衡模型凭什么能用一个教室？</span><span class="tag">高频</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>单区集总参数假设：教室充分混合、室外本底稳定、人体呼出率取文献值；不满足的段显式剔除，不硬算。</p>
+                <p>方程 <span class="num">V·dC/dt = G·n − Q·(C − C_out)</span>。闭窗段对 <span class="num">dC/dt ~ a + b(C−C_out)</span> 做回归，<span class="num">Q = −b·V</span>；开窗段对 <span class="num">ln(C−C_out)</span> 回归得 τ；稳态法再做一次交叉校验。三种方法相差过大，就说明这段不满足「闭窗稳定」，程序返回无 Q 值并剔除。</p>
+                <p>算例里有 1 段因课间开门、人数突变被剔除——不是所有数据都硬塞进模型。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="method" data-search="人数 n 工况 记录 猜 怎么来">
+              <summary><span class="q">人数 n 从哪来？会不会是猜的？</span><span class="tag">追问</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>人数来自人工填写的工况记录表，不猜；没有记录的段不做人数相关结论。</p>
+                <p>每节课记录起止时间、人数、门窗状态、室外温度，作为模型的解释变量。分析时用 <code>--n-person</code> 或按工况分段传入。报告附录 B 是记录表模板。这也是「装置只能测环境、测不了人」的边界。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="method" data-search="TTC 命中率 55.6 不准 预测 提前量">
+              <summary><span class="q">TTC 命中率只有 55.6%，是不是不靠谱？</span><span class="tag">高频</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>初步可用：能提前约 4 分钟，但误差 5.8 分钟、命中 5/9；报告如实写「稳定性待真实数据检验」。</p>
+                <p>9 次超标事件里，4 次是课间浓度没降下来、下一节一开始就已经在高位，根本不存在「由低到高超阈」的提前量，这类被算作不可用。剩下 5 次可用事件里，提前量 4.0 min、MAE 5.8 min。</p>
+                <p>窗口敏感性也做了：W=5 min 时 8/9 可用、MAE 2.1 min，但斜率更抖；W=10 min 更稳。报告没有藏这组对比。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="method" data-search="阈值 1000 1500 2000 标准 GB">
+              <summary><span class="q">阈值到底取 1000 还是 1500？</span><span class="tag">争议</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>标准参考值是 1000 ppm（GB/T 18883 的 1 h 均值 ≤0.10%），但取值尚未拍板；代码全部参数化，不写死。</p>
+                <p>GB/T 17226 对教室的日平均最高容许浓度也是 ≤0.10%。实际课堂上，满员闭窗几分钟就破 1000，取 1500 或 2000 会让「超标」变得罕见，评价失去意义。所以报告把 1000/1500/2000 的取舍列为待定，所有分析用 <code>--c-th</code> 传参，答辩时按评委关心的口径现场解释。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="method" data-search="温度 代价 alpha 冷 30 度 线性外推">
+              <summary><span class="q">温度代价 α 怎么来的？「冷 30 度」是真的吗？</span><span class="tag">陷阱</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>α 由现场开窗事件的降温速率过原点回归标定；等效温降是线性外推，只用于策略间比较，不是预报室温。</p>
+                <p>理论式只算空气热容，会高估 3–5 倍，因为漏掉了围护结构、课桌、地面这些「热惯性」。所以改成有效热容系数 α，用多次开窗事件按开窗时刻对齐、叠加平均（噪声按 √n 下降）再标定。算例 α=0.054、R²=0.996。</p>
+                <p>表里的 17.2/31.9/30.6 ℃ 是把整天的开窗时长线性外推的结果，现实里人体散热、日照、墙体复热都会补回来——<b>绝不能读成「教室会冷到 30 度」</b>。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="faq-group" data-faq-group="compare">
+            <h3>对比与创新</h3>
+
+            <details class="faq" data-group="compare" data-search="监测仪 报警器 区别 读数 建议">
+              <summary><span class="q">和几百块的 CO₂ 监测仪有什么不同？</span><span class="tag">必问</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>监测仪给读数和事后报警；我们给「还有多久超标」和「开多久」，并用同一批数据比较策略。</p>
+                <p>监测仪的核心是「显示 + 阈值蜂鸣」，报警时往往已经超标；它不告诉你现在开窗来不来得及，也不告诉你开几分钟。本作品把「预测 + 时长 + 温度代价」做进决策，并允许把历史 CSV 拿回来做策略回放。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="compare" data-search="DCV 需求控制通风 风机 风量 区别">
+              <summary><span class="q">和 DCV（需求控制通风）有什么不同？</span><span class="tag">必问</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>DCV 调风机风量，是连续控制；我们只能开窗，是离散动作，所以问题变成「何时开、开多久」。</p>
+                <p>DCV 面向有机械通风的建筑，控制量是风量，代价常用电费折算；本作品面向无机械通风、无取暖、只能开窗的南方教室，代价只能用室温降幅。差别不在传感器或算法本身，而在<b>控制变量与代价口径</b>——这也是查新报告里逐条对比的重点。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="compare" data-search="创新 拼装 现成 原理 发现 边界">
+              <summary><span class="q">创新点是不是把现成的东西拼起来？</span><span class="tag">尖锐</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>是「已知原理在受限场景下的重组与本地化标定」，不是原理发现；这一点报告 7.4 已经自己写了。</p>
+                <p>质量平衡、最小二乘、TTC、剂量积分都是成熟方法；新意在于把它们组合到「只能开窗、没有取暖、没有网络」的约束下，并把评价指标从达标率换成剂量 + 温度代价的帕累托前沿。硬件是常规工程，不拿来当创新依据。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="compare" data-search="成本 235 元 器件 清单">
+              <summary><span class="q">235 元成本怎么算的？</span><span class="tag">数字</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>基础版 235 元：主控 40×2、CO₂ 传感器 75、温湿度 10×2、显示与告警 25、电源外壳线材 35；甲醛/颗粒物是可选扩展。</p>
+                <p>这个价格不含外壳加工工时与安装人工。选型原则是「够用、能买到、坏了能换」；NDIR 比普通半导体 CO₂ 传感器贵，但不受酒精等气体干扰，是必要的成本。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="compare" data-search="摄像头 人脸 人数 隐私 图像 声音">
+              <summary><span class="q">用摄像头数人不更准吗？隐私怎么办？</span><span class="tag">价值观</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>只采环境数值，不采图像、声音、身份信息；人数靠人工工况记录，安装前向班主任说明并取得同意。</p>
+                <p>摄像头方案能自动数人，但会把「教室里的每个学生」变成数据，成本和合规风险都不对等。本作品选择「装置只测空气，人数由人记录」，隐私友好，也避免把研究做成监控。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="faq-group" data-faq-group="eng">
+            <h3>工程与演示</h3>
+
+            <details class="faq" data-group="eng" data-search="演示 5 分钟 现场 怎么演 流程">
+              <summary><span class="q">现场只有 5 分钟，怎么演示？</span><span class="tag">必看</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>先讲「决策不是监测」，再演示三条链路：实时显示、CSV 校验、离线分析；收尾主动声明数据是算例。</p>
+                <p>完整脚本见第 07 节：0–1 min 电梯陈述 → 1–2 min 打开 exe 看三张卡与水印 → 2–3 min 切 24 h 曲线讲累积与开窗 → 3–4 min 跑 <code>--check</code> 与 <code>analyze</code> → 4–5 min 讲剂量与三策略，主动说局限。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="eng" data-search="模拟数据 水印 非实测 为什么 红线">
+              <summary><span class="q">为什么页面顶部非要挂「模拟数据 · 非实测」？</span><span class="tag">红线</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>这是 D4 红线：模拟/回放必须可识别，防止把样例当实测。</p>
+                <p>三条判定自动触发：路径同时含 <code>tests</code> 与 <code>fixtures</code>、文件名以 <code>SIM_</code> 开头、文件头 2000 字符内没有 <code># fw=</code> 或含 <code>fw=sim</code>。触发后页面顶部出现黄色横条，报告与截图里也能一眼看出。演示时不要关掉它——关掉才是减分项。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="eng" data-search="白屏 等待首条数据 IE 浏览器 Edge Chrome">
+              <summary><span class="q">白屏 / 一直「等待首条数据」怎么办？</span><span class="tag">排障</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>先换 Edge/Chrome（IE11 必白屏），再看串口占用与装置是否还在 200 s 预热期。</p>
+                <p>学校机器默认浏览器常是 IE11，页面会白屏或排版散掉；打包版会优先拉起 Edge/Chrome。若浏览器没问题，看右侧状态机：<code>WAITING</code> 是上电前 3 分钟的正常预热，<code>NO_SOURCE</code> 是没选数据源，<code>STALE</code> 是超过 90 s 没新数据。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="eng" data-search="exe SmartScreen 杀毒 拦截 未签名 端口占用">
+              <summary><span class="q">exe 被 SmartScreen 拦 / 端口被占用怎么办？</span><span class="tag">排障</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>exe 未签名，SmartScreen 提示属正常；端口冲突就换端口或先关旧进程。</p>
+                <p>演示机提前跑一次并点「更多信息 → 仍要运行」，或直接带源码 <code>python -m app.desktop</code>。端口默认 8765（预览 8770），被占用时用 <code>--port</code> 换一个；不确定谁占用就重启本机，不要在演示前十分钟装新软件。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="eng" data-search="AI 做什么 离线 回查 幻觉 决策">
+              <summary><span class="q">AI 在作品里到底做什么？</span><span class="tag">边界</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>只做离线讲解、问答、答辩模拟和数字回查；不进实时链路，不参与决策。</p>
+                <p><code>tools/ai.py</code> 读已经算好的 <code>out/*.json</code>，把数字讲成中文，并对输出做数字回查——出现 JSON 里没有的数就标红。教室没有 WiFi，实时页面必须本地可用，所以 AI 永远在离线侧（D12）。</p>
+              </div>
+            </details>
+          </div>
+
+          <div class="faq-group" data-faq-group="contest">
+            <h3>参赛与材料</h3>
+
+            <details class="faq" data-group="contest" data-search="最容易被问倒 三件事 答辩 弱点">
+              <summary><span class="q">答辩最容易被问倒的三件事？</span><span class="tag r">必看</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>数据是算例、回放不是对照、参数口径还没完全统一——三件事都主动说，别等评委挖。</p>
+                <p>① 数据：报告已声明是仿真算例，别顺口说「实测」；② 方法：回放是模型推演，不是三组对照；③ 参数：报告里教室容积写 <code>V=12*7*3</code>，方案文档写约 179 m³，<b>两个数对不上</b>，而 Q 是由 V 反推的，必须先统一（见第 08 节校对清单）。</p>
+              </div>
+            </details>
+
+            <details class="faq" data-group="contest" data-search="下一步 计划 真实数据 标定 多教室 终评">
+              <summary><span class="q">下一步计划是什么？</span><span class="tag">收尾</span></summary>
+              <div class="faq-body">
+                <p class="say"><b>一句话口径：</b>先用真实 CSV 重跑并替换第 5 章，再补传感器标定与多教室重复，长期把回放升级成真实分组对照。</p>
+                <p>时间线：市赛初评 2026-12—2027-03，终评答辩 2027 年 3—6 月。终评前要完成：真实数据采集与替换、传感器零点/量程标定、至少第二间教室复测、答辩演示脚本与备件。报告已把「仅一间教室、未完整标定、回放非对照、温降线性外推」写进局限。</p>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div class="callout green reveal" id="faqEmpty" hidden>
+          <span class="t">没有匹配</span>
+          <p style="margin:0">换个关键词试试：<code>剂量</code>、<code>串口</code>、<code>白屏</code>、<code>阈值</code>、<code>隐私</code>、<code>成本</code>。</p>
+        </div>
+      </section>
+
+      <!-- 07 -->
+      <style>
+        [hidden]{display:none!important}
+        html:not(.js) .reveal{opacity:1;transform:none}
+        .faq-list{display:block}
+        .faq-group{margin-bottom:26px}
+        .faq-group.is-hidden{display:none}
+        .faq-group h3{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px;display:flex;align-items:center;gap:10px;font-weight:600}
+        .faq-group h3::after{content:"";height:1px;flex:1;background:var(--line2)}
+        .faq{border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-bottom:8px;overflow:hidden}
+        .faq.is-hidden{display:none}
+        .faq summary{display:flex;gap:12px;align-items:center;padding:13px 16px;cursor:pointer;list-style:none;font-weight:600;font-size:14.5px;color:var(--ink)}
+        .faq summary::-webkit-details-marker{display:none}
+        .faq summary .q{flex:1}
+        .faq summary::after{content:"+";font-family:var(--mono);color:var(--muted);font-size:17px;line-height:1;flex:none}
+        .faq[open] summary::after{content:"–"}
+        .faq[open] summary{border-bottom:1px solid var(--line2);background:var(--panel2)}
+        .faq summary:hover{background:var(--panel2)}
+        .faq-body{padding:14px 16px 4px;font-size:13.5px;color:var(--ink2)}
+        .faq-body p{margin-bottom:10px}
+        .faq-body p:last-child{margin-bottom:10px}
+        .say{background:var(--green-soft);border-left:3px solid var(--green);padding:9px 12px;border-radius:0 8px 8px 0;color:var(--ink);font-size:13px;line-height:1.7}
+        .say b{color:var(--green)}
+        .filterbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+        .fchip{font:inherit;font-size:12px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink2);cursor:pointer}
+        .fchip:hover{border-color:color-mix(in srgb,var(--green) 40%,var(--line));color:var(--green)}
+        .fchip.on{background:var(--green);border-color:var(--green);color:#fff}
+        .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:12px;padding:8px 10px 8px 16px;border-radius:999px;background:var(--ink);color:var(--bg);font-size:12.5px;box-shadow:0 12px 30px -14px rgba(0,0,0,.6)}
+        .toast button{font:inherit;font-size:12px;border:0;background:rgba(255,255,255,.16);color:inherit;border-radius:999px;padding:3px 10px;cursor:pointer}
+        .toast button:hover{background:rgba(255,255,255,.28)}
+        .cmd-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+        .cmd{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:14px 15px 13px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+        .cmd-head{display:flex;align-items:center;gap:8px}
+        .cmd-head b{font-size:12px;letter-spacing:.05em;color:var(--ink2)}
+        .cmd-head .copy{margin-left:auto}
+        .cmd code{display:block;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word;background:var(--bg2);border:1px solid var(--line2);border-radius:6px;padding:7px 9px;font-size:11.5px;line-height:1.55;color:var(--ink)}
+        .cmd code .nw{white-space:nowrap}
+        .cmd p{font-size:11.5px;color:var(--muted);margin:0}
+        .cmd p code{display:inline;padding:.08em .34em;font-size:.94em;line-height:1.5;white-space:nowrap;word-break:keep-all}
+        .script{list-style:none;margin:0;padding:0;border-left:2px solid var(--line);margin-left:8px}
+        .script li{position:relative;padding:0 0 16px 22px}
+        .script li::before{content:"";position:absolute;left:-5px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px var(--green-soft)}
+        .script .t{font-family:var(--mono);font-size:11px;color:var(--green);letter-spacing:.02em}
+        .script b{display:block;font-size:14px;margin:2px 0 2px}
+        .script p{font-size:12.5px;color:var(--ink2);margin:0}
+        .checklist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 18px}
+        .checklist li{display:flex;gap:9px;align-items:flex-start;font-size:13px;padding:5px 0;border-bottom:1px dashed var(--line2);margin:0}
+        .checklist input{margin-top:4px;accent-color:var(--green);width:15px;height:15px;flex:none}
+        .timeline{list-style:none;margin:0;padding:0 0 0 8px;border-left:2px solid var(--line)}
+        .timeline li{position:relative;padding:0 0 20px 24px;display:grid;grid-template-columns:112px minmax(0,1fr);gap:14px}
+        .timeline li::before{content:"";position:absolute;left:-6px;top:8px;width:10px;height:10px;border-radius:50%;background:var(--panel);border:2px solid var(--muted)}
+        .timeline li.done::before{background:var(--green);border-color:var(--green)}
+        .timeline li.now::before{background:var(--amber);border-color:var(--amber);box-shadow:0 0 0 4px var(--amber-soft)}
+        .timeline .when{font-family:var(--mono);font-size:11.5px;color:var(--muted);padding-top:4px}
+        .timeline b{font-size:13.5px}
+        .timeline p{font-size:12.5px;color:var(--ink2);margin:3px 0 0}
+        .todo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+        .todo{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:15px 16px;box-shadow:var(--shadow)}
+        .todo h4{font-size:13.5px;display:flex;align-items:center;gap:8px;margin-bottom:8px}
+        .todo .who{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-weight:400}
+        .todo ul{margin:0;padding-left:16px;font-size:12.5px;color:var(--ink2)}
+        .todo li{margin:5px 0}
+        .quickcard{border:2px solid var(--ink);border-radius:14px;padding:22px 24px;background:var(--panel)}
+        .quickcard h3{font-size:17px;margin-bottom:4px}
+        .quickcard .meta{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:14px}
+        .quickcard ol{margin:0;padding-left:20px;columns:2;column-gap:30px;font-size:12.5px;line-height:1.7}
+        .quickcard li{break-inside:avoid;margin:0 0 9px}
+        .quickcard b{color:var(--green)}
+        .foot{border-top:1px solid var(--line);margin-top:60px;padding:22px 0 0;font-size:12px;color:var(--muted);line-height:1.8}
+        .foot code{font-size:11px}
+        @media (max-width:1080px){
+          :root{--rail:0px}
+          .shell{display:block}
+          .rail{position:static;height:auto;flex-direction:row;align-items:center;gap:12px;padding:10px 14px;border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+          .brand{border:0;padding:0;flex:none}
+          .brand span{display:none}
+          .brand b{font-size:15px;white-space:nowrap}
+          .nav{flex-direction:row;margin:0;gap:2px}
+          .nav a{padding:6px 8px;white-space:nowrap;font-size:12.5px}
+          .nav a .n{display:none}
+          .rail-foot{display:none}
+          .topbar{padding:8px 14px}
+          .wrap{padding:0 16px 70px}
+          .hero-inner{padding:40px 18px 54px}
+          .hero-meta{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:-24px}
+          .metric:nth-child(5){grid-column:span 2}
+          .g2,.g3,.flow,.cmd-grid,.todo-grid{grid-template-columns:1fr}
+          .arch-row{grid-template-columns:96px minmax(0,1fr);gap:10px}
+          .arch-row .out{grid-column:2;border-left:0;padding-left:0;border-top:1px dashed var(--line);padding-top:6px;margin-top:2px}
+          .quickcard ol{columns:1}
+          .checklist{grid-template-columns:1fr}
+          .timeline li{grid-template-columns:1fr;gap:2px}
+        }
+        @media (max-width:560px){
+          body{font-size:14.5px}
+          .hero h1{font-size:34px}
+          .hero-lead{font-size:13.5px}
+          .metrics{grid-template-columns:1fr 1fr}
+          .metric{min-height:92px;padding:12px 13px}
+          .metric .v{font-size:20px}
+          .search{width:100%}
+          .topbar .where{display:none}
+          .sec-head{gap:10px}
+          .arch-row{grid-template-columns:1fr}
+          .arch-label{display:flex;gap:8px;align-items:baseline}
+          .arch-row .out{grid-column:1}
+        }
+        @media print{
+          @page{margin:14mm}
+          :root,html[data-theme="dark"]{--bg:#fff;--panel:#fff;--panel2:#f7f7f4;--ink:#111;--ink2:#333;--muted:#666;--line:#c9c9c2;--line2:#e3e3dc;--green:#1a6b43;--green2:#1a6b43;--green-soft:#eef6f0;--amber:#7d5310;--amber-soft:#fbf3e4;--red:#8b2a25;--red-soft:#faeceb;--blue:#2b5f8a;--blue-soft:#eef3f8;--shadow:none}
+          .rail,.topbar,.toast,.hero-actions,.filterbar,.copy,.search{display:none!important}
+          .reveal{opacity:1!important;transform:none!important;animation:none!important}
+          .shell{display:block}
+          .wrap{max-width:none;padding:0}
+          body{font-size:10.5pt;background:#fff}
+          .hero{background:#fff!important;color:#111!important;border-bottom:2px solid #111}
+          .hero::before{display:none}
+          .hero h1{color:#111;font-size:30pt}
+          .hero h1 em{color:#1a6b43}
+          .hero-sub,.hero-lead,.hero-meta dd,.eyebrow{color:#333!important}
+          .hero-lead b{color:#111}
+          .badge{color:#333!important;border-color:#bbb!important;background:#fff!important}
+          .hero-meta{border-top-color:#bbb;margin-top:16px}
+          .hero-meta dt{color:#666}
+          .metrics{margin-top:14px;box-shadow:none;border-color:#bbb}
+          .metric{border-color:#ddd}
+          .card,.table-wrap,.arch,.pitch,.innov,.faq,.cmd,.todo{box-shadow:none}
+          .section{padding-top:24px}
+          .sec-head{break-after:avoid}
+          .card,.innov,.faq,.arch-row,tr,.callout,.cmd,.quickcard,.timeline li{break-inside:avoid}
+          a{color:#111;text-decoration:none}
+          .code{background:#f5f5f0!important;color:#111!important;border-color:#ccc}
+          .code .c{color:#666}
+          details{display:block}
+          details:not([open])>*:not(summary){display:block!important}
+          details>summary{list-style:none}
+          details>summary::after{display:none}
+          .faq-body{display:block!important}
+          .quickcard{border-color:#111}
+          .quickcard ol{columns:2}
+          .foot{margin-top:24px}
+        }
+      </style>
+
+      <section class="section" id="demo">
+        <div class="sec-head reveal">
+          <span class="sec-num">07</span>
+          <div><h2>演示与排障</h2><p class="sub">现场只做已经跑通过的事。所有命令都在 v0.8.3 上验证过。</p></div>
+        </div>
+
+        <h3 style="margin:0 0 12px;font-size:16px">5 分钟演示脚本</h3>
+        <ol class="script reveal">
+          <li><span class="t">0:00–0:40</span><b>开场：先说不是什么</b><p>「这不是又一个 CO₂ 监测仪。监测仪告诉你现在多少，我们告诉你还有多久超标、现在开窗来不来得及。」紧接着主动声明：数据是仿真算例，用来验证算法链路。</p></li>
+          <li><span class="t">0:40–1:40</span><b>打开 exe：看三张卡</b><p>先指顶部黄色「模拟数据 · 非实测」——主动说明这是防误读机制；再讲 CO₂ 大字、开窗建议卡、湿度卡；右侧六态里「正常接收」和「1 秒前」说明数据在流动。</p></li>
+          <li><span class="t">1:40–2:40</span><b>切 24 小时：讲「阶梯」</b><p>曲线是「上课爬升、课间陡降」的锯齿；两条虚线是 1000/2000 参考值。点出：固定时间开窗为什么两头不讨好——人少时白开，人多时不够。</p></li>
+          <li><span class="t">2:40–3:40</span><b>跑 --check：讲「数据可信」</b><p>拿一个坏样例跑校验，指出 R 编号与行号：不猜、不修、直接报。再跑 <code>analyze</code>，生成稳定 JSON——同一份 CSV 两次逐字节一致。</p></li>
+          <li><span class="t">3:40–4:30</span><b>讲数字：剂量与三策略</b><p>Q 反演自检误差 &lt;5%；TTC 提前 4 分钟；剂量 9083 → 80 ppm·h，但开窗 9 → 44 次。一句话：没有绝对最优，只有取舍。</p></li>
+          <li><span class="t">4:30–5:00</span><b>收尾：主动说局限</b><p>「目前是一间教室的算例验证，传感器未完整标定，回放是模型推演不是对照实验；下一步用真实 CSV 重跑，并在第二间教室复测。」</p></li>
+        </ol>
+
+        <h3 style="margin:30px 0 12px;font-size:16px">常用命令</h3>
+        <div class="cmd-grid reveal">
+          <div class="cmd">
+            <div class="cmd-head"><b>最省事 · 双击</b><button class="copy" type="button" data-copy="#c0">复制路径</button></div>
+            <code id="c0">dist\VentMonitor.exe</code>
+            <p>无需 Python，默认回放样例；演示机提前跑一次放行 SmartScreen。</p>
+          </div>
+          <div class="cmd">
+            <div class="cmd-head"><b>源码启动</b><button class="copy" type="button" data-copy="#c1">复制</button></div>
+            <code id="c1">python -m app.desktop</code>
+            <p>浮层 + 网页，默认回放；工作目录为 <code>vent\</code>。</p>
+          </div>
+          <div class="cmd">
+            <div class="cmd-head"><b>接硬件</b><button class="copy" type="button" data-copy="#c2">复制</button></div>
+            <code id="c2">python -m app.desktop --serial COM5 --aux-port COM6</code>
+            <p>主串口只读；辅助口预留，不发送字节。</p>
+          </div>
+          <div class="cmd">
+            <div class="cmd-head"><b>校验 CSV</b><button class="copy" type="button" data-copy="#c3">复制</button></div>
+            <code id="c3">dist\VentMonitor.exe --check D:\DATA\20261103.CSV</code>
+            <p>R1–R12 全量校验，失败退出码 1。</p>
+          </div>
+          <div class="cmd">
+            <div class="cmd-head"><b>离线分析</b><button class="copy" type="button" data-copy="#c4">复制</button></div>
+            <code id="c4">python tools/analyze.py --in tests/fixtures/good_24h.csv --out out <span class="nw">--schedule sim</span></code>
+            <p>输出 Q、TTC、剂量、温降、三策略回放到 <code>out\</code>。</p>
+          </div>
+          <div class="cmd">
+            <div class="cmd-head"><b>自检</b><button class="copy" type="button" data-copy="#c5">复制</button></div>
+            <code id="c5">python -m pytest -q</code>
+            <p>262 项；改完代码先跑这个，再谈别的。</p>
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-top:16px;align-items:start">
+          <div class="card reveal">
+            <div class="label">演示前 10 分钟检查</div>
+            <ul class="checklist">
+              <li><input type="checkbox"><span>演示机装 Edge/Chrome，能打开本地页面</span></li>
+              <li><input type="checkbox"><span>exe 已跑过一次，SmartScreen 已放行</span></li>
+              <li><input type="checkbox"><span>样例 CSV 与 <code>out\</code> 已就位，U 盘有备份</span></li>
+              <li><input type="checkbox"><span>如接硬件：装置上电 ≥3 分钟，串口未被占用</span></li>
+              <li><input type="checkbox"><span>投屏分辨率与缩放（100%/125%）试过</span></li>
+              <li><input type="checkbox"><span>通知免打扰、声音关闭</span></li>
+              <li><input type="checkbox"><span>打印版讲稿 + 一页速查卡各一份</span></li>
+              <li><input type="checkbox"><span>计时器 5 分钟，不临时升级软件</span></li>
+            </ul>
+          </div>
+          <div class="card reveal">
+            <div class="label">现场三条「不要」</div>
+            <ul style="margin:0;font-size:13.5px;color:var(--ink2)">
+              <li><b>不要关</b>「模拟数据 · 非实测」水印——关掉才是减分项。</li>
+              <li><b>不要说</b>「实测」「三组对照」「冷 30 度」——换成第 05 节的口径。</li>
+              <li><b>不要现场装</b>新软件、升级驱动、改 <code>config.ini</code>；要改就改到 U 盘副本。</li>
+            </ul>
+            <p class="small muted" style="margin:10px 0 0">演示翻车大多不是算法问题，是浏览器、端口、电源和临场改配置。</p>
+          </div>
+        </div>
+
+        <h3 style="margin:30px 0 12px;font-size:16px">故障速查</h3>
+        <div class="table-wrap reveal">
+          <table>
+            <thead><tr><th style="width:28%">现象</th><th style="width:32%">原因</th><th>处理</th></tr></thead>
+            <tbody>
+              <tr><td>页面白屏 / 排版散掉</td><td>默认浏览器是 IE11</td><td>换 Edge/Chrome；打包版会优先拉起</td></tr>
+              <tr><td>一直「等待首条数据」</td><td>未选数据源，或装置仍在 200 s 预热</td><td>选回放样例；等 3 分钟，看状态机</td></tr>
+              <tr><td>状态 STALE</td><td>超过 90 s 没有新样本</td><td>查串口线、装置供电、SD 卡写入</td></tr>
+              <tr><td>点浮层没反应</td><td>用了旧构建包</td><td>换 v0.8.3 的 <code>dist\VentMonitor.exe</code></td></tr>
+              <tr><td>关掉网页，浮层也没了</td><td>设计如此：网页是主进程</td><td>先开网页，再点浮层；讲解时别关网页</td></tr>
+              <tr><td>exe 被 SmartScreen 拦</td><td>未签名</td><td>「更多信息 → 仍要运行」；或带源码跑</td></tr>
+              <tr><td>端口 8765 被占用</td><td>上一个进程没退干净</td><td><code>--port 8766</code>；或重启本机</td></tr>
+              <tr><td>CSV 校验失败</td><td>违反 R1–R12 某条</td><td>看报错的行号与 R 编号，改原始文件，不手改格式</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 08 -->
+      <section class="section" id="status">
+        <div class="sec-head reveal">
+          <span class="sec-num">08</span>
+          <div><h2>状态、材料与下一步</h2><p class="sub">软件停在 v0.8.3，材料停在 2026-11-19；接下来是初评与终评答辩。</p></div>
+        </div>
+
+        <div class="grid g2" style="align-items:start">
+          <div class="card reveal">
+            <div class="label">时间线</div>
+            <ol class="timeline">
+              <li class="done"><span class="when">2026-10-01</span><div><b>研究启动</b><p>方案、器件清单、协议草案、软件开发计划。</p></div></li>
+              <li class="done"><span class="when">2026-10-31</span><div><b>阶段性成果</b><p>报告初稿、软件主体、分析层反演自检通过。</p></div></li>
+              <li class="done"><span class="when">2026-11-04</span><div><b>软件 v0.8.3 冻结</b><p>262 项测试全绿，exe 构建完成（0.8.3.0）。</p></div></li>
+              <li class="done"><span class="when">2026-11-13</span><div><b>数据截止</b><p>报告引用数据的截止日；仍为仿真算例。</p></div></li>
+              <li class="done"><span class="when">2026-11-19</span><div><b>材料定稿提交</b><p>研究报告、申报书、查新、查重、承诺书、附件。</p></div></li>
+              <li class="now"><span class="when">2026-12—2027-03</span><div><b>市赛初评</b><p>专家初评，形成终评答辩名单；期间补真实数据与标定。</p></div></li>
+              <li><span class="when">2027-03 至 06</span><div><b>终评答辩</b><p>现场展示与问辩；带装置、备份机、打印材料。</p></div></li>
+            </ol>
+          </div>
+
+          <div class="reveal">
+            <div class="card" style="margin-bottom:14px">
+              <div class="label">已提交材料 · <code>C:\Users\hw\Desktop\上传材料\</code></div>
+              <ul style="margin:0;font-size:13px;color:var(--ink2);list-style:none;padding:0">
+                <li style="padding:5px 0;border-bottom:1px dashed var(--line2)">项目研究报告（定稿）<span class="muted"> · 11-19 13:52</span></li>
+                <li style="padding:5px 0;border-bottom:1px dashed var(--line2)">申报书 PDF · 11-19 13:18</li>
+                <li style="padding:5px 0;border-bottom:1px dashed var(--line2)">查新报告 PDF · 查重报告 PDF</li>
+                <li style="padding:5px 0;border-bottom:1px dashed var(--line2)">承诺书 ×2</li>
+                <li style="padding:5px 0;border-bottom:1px dashed var(--line2)">作品附件 zip · 93.8 MB</li>
+                <li style="padding:5px 0">决赛报到资料 · 照片 / 保险单 / AI 硬件凭证</li>
+              </ul>
+            </div>
+            <div class="card">
+              <div class="label">软件状态</div>
+              <table class="kv" style="min-width:0;font-size:12.5px">
+                <tbody>
+                  <tr><td class="muted">源码版本</td><td class="mono">0.8.3 · tag v0.8.3 → 2f11d60</td></tr>
+                  <tr><td class="muted">HEAD</td><td class="mono">2d4a08b（tag 后 3 个文档提交）</td></tr>
+                  <tr><td class="muted">exe</td><td class="mono">0.8.3.0 · 44.1 MB · 11-04 22:08</td></tr>
+                  <tr><td class="muted">测试</td><td class="mono">262 项全绿</td></tr>
+                  <tr><td class="muted">自动验收</td><td class="mono">8/12；4 项人工待现场</td></tr>
+                  <tr><td class="muted">已知风险</td><td>未签名被 SmartScreen 拦；双屏/任务栏/全屏待现场；真机联调未完成</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout red reveal" style="margin-top:16px">
+          <span class="t">答辩前必须统一的三个口径 · 现在就对</span>
+          <ol style="margin:6px 0 0;padding-left:1.2em;font-size:13.5px">
+            <li style="margin-bottom:8px"><b>教室容积 V 对不上。</b>报告表 3 写 <code>V=12*7*3</code>（252 m³），方案稿写 <code>7×8×3.2≈179 m³</code>。Q 是用 V 反推的，差 40% 会直接改 Q、τ、剂量。二选一：按实测尺寸重算（推荐），或统一写 179 m³ 并重跑 <code>analyze</code>；<b>不能两个版本同时出现</b>。</li>
+            <li style="margin-bottom:8px"><b>传感器型号对不上。</b>报告写 MH-Z19B / DHT22 / OLED；软件交接与协议按 MH-Z19C / SHT31 / DS3231 预留，实物尚未联调。答辩统一说「NDIR CO₂ + 温湿度 + 硬件时钟」，或按实物型号改报告。</li>
+            <li><b>研究起止对不上。</b>报告写 2026-10-01—10-31，但数据截止 11-13、材料 11-19 提交。统一口径：「阶段性成果，数据截止 2026-11-13，后续完善至 2027-03 终评前」。</li>
+          </ol>
+        </div>
+
+        <h3 style="margin:32px 0 12px;font-size:16px">下一步分工</h3>
+        <div class="todo-grid reveal">
+          <div class="todo">
+            <h4>沙榆航 <span class="who">第一申报者</span></h4>
+            <ul>
+              <li>用真实教室 CSV 重跑，整体替换报告第 5 章数字与图件</li>
+              <li>重画剂量—帕累托图、三策略 ROC（同一张图三条线）</li>
+              <li>答辩 PPT 与 5 分钟讲稿，按第 07 节脚本走</li>
+              <li>守住「数据是算例」「回放非对照」两条口径</li>
+            </ul>
+          </div>
+          <div class="todo">
+            <h4>韩宇豪 <span class="who">第二申报者</span></h4>
+            <ul>
+              <li>传感器零点/量程标定，记录标定条件与结果</li>
+              <li>装置复测：上电预热、拔插重连、SD 卡写入、看门狗</li>
+              <li>备件与现场走线；演示机预跑一遍</li>
+              <li>整理现场照片与安装说明，补进附录</li>
+            </ul>
+          </div>
+          <div class="todo">
+            <h4>共同完成 <span class="who">2 人</span></h4>
+            <ul>
+              <li>先完成上面的三项口径统一（V、型号、起止）</li>
+              <li>第二间教室复测，至少 3 天有效数据</li>
+              <li>展板与实物陈列；3 次模拟答辩，专问弱点</li>
+              <li>核对提交材料与官网通知，记住截止时间</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="grid g2" style="margin-top:16px">
+          <div class="card reveal">
+            <div class="label">赛事信息 · 来自决赛通知文件</div>
+            <p style="font-size:13.5px;margin-bottom:6px">作品已通过资格审核，进入<b>市赛初评</b>；专家初评 2026-12—2027-03，形成终评答辩名单；终评答辩 2027 年 3—6 月。</p>
+            <p style="font-size:13.5px;margin-bottom:6px">奖项比例：一等 15% · 二等 25% · 三等 40%。</p>
+            <p style="font-size:13px;color:var(--muted);margin:0">大赛办公室 0851-87984355 · gyscxds@126.com</p>
+          </div>
+          <div class="card reveal">
+            <div class="label">这一页怎么维护</div>
+            <p style="font-size:13px;margin-bottom:6px">数字变了，至少同步三处：<b>首屏指标条</b>、<b>第 04 节两张表</b>、<b>FAQ 里带数字的答案</b>。</p>
+            <p style="font-size:13px;color:var(--muted);margin:0">口径以《项目研究报告（2026-11-19）》和 <code>vent\docs\</code> 为准；本页是队内速查，不是申报材料。</p>
+          </div>
+        </div>
+
+        <h3 style="margin:34px 0 12px;font-size:16px">一页速查卡 · 建议打印</h3>
+        <p style="font-size:12.5px;color:var(--muted);margin:-4px 0 12px">打印整份约 25 页；只想带一张，打印时选最后一页。</p>
+        <div class="quickcard reveal">
+          <h3>教室通风决策系统 · 上场前 60 秒</h3>
+          <div class="meta">2027 贵阳市青少年科技创新大赛 · 高龄组 B 类 · 沙榆航 / 韩宇豪</div>
+          <ol>
+            <li><b>一句话</b>：不是监测，是决策——何时开窗、开多久。</li>
+            <li><b>数据</b>：仿真算例，不是实测；报告已声明，答辩主动说。</li>
+            <li><b>模型</b>：质量平衡反推 Q；窗口速率算 TTC；剂量 + 温降做权衡。</li>
+            <li><b>数字</b>：Q 202/1530；TTC 提前 4.0 min；剂量 9083→80；成本 235 元。</li>
+            <li><b>创新</b>：离散决策、预测+代价、剂量/帕累托、离线自治。</li>
+            <li><b>红线</b>：不补 0、不关模拟水印、不说「三组对照」。</li>
+            <li><b>演示</b>：exe → 水印 → 曲线 → --check → analyze → 局限。</li>
+            <li><b>下一步</b>：真实 CSV 替换、传感器标定、第二间教室、答辩。</li>
+          </ol>
+        </div>
+
+        <footer class="foot">
+          <p>本页由队内整理 · 2026-11-20 · 软件 v0.8.3 · 262 项测试全绿。数字与结论以《项目研究报告（2026-11-19）》及 <code>vent\docs\analysis.md</code> 为准；本页不是申报材料。</p>
+          <p style="margin:0">答辩口径三条：数据是算例 · 回放非对照 · 创新在重组与标定。</p>
+        </footer>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden>
+  <span id="toastText">0 条匹配</span>
+  <button type="button" id="toastClear">清除</button>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s, r){ return (r||document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+  var root = document.documentElement;
+
+  /* ---- 主题 ---- */
+  try{
+    var saved = localStorage.getItem('vent-theme');
+    if(saved === 'dark' || saved === 'light') root.setAttribute('data-theme', saved);
+  }catch(e){}
+  var themeBtn = $('#theme');
+  if(themeBtn){
+    themeBtn.addEventListener('click', function(){
+      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      root.setAttribute('data-theme', next);
+      try{ localStorage.setItem('vent-theme', next); }catch(e){}
+    });
+  }
+
+  /* ---- 复制 ---- */
+  function copyText(text){
+    if(navigator.clipboard && window.isSecureContext){
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function(resolve, reject){
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try{ document.execCommand('copy'); resolve(); }catch(err){ reject(err); }
+      document.body.removeChild(ta);
+    });
+  }
+  document.addEventListener('click', function(ev){
+    var btn = ev.target.closest('[data-copy]');
+    if(!btn) return;
+    var target = $(btn.getAttribute('data-copy'));
+    if(!target) return;
+    var text = (target.innerText || target.textContent || '').trim();
+    if(target.tagName === 'BLOCKQUOTE') text = text.replace(/\s+/g, ' ').trim();
+    var old = btn.textContent;
+    copyText(text).then(function(){
+      btn.textContent = '已复制'; btn.classList.add('done');
+      setTimeout(function(){ btn.textContent = old; btn.classList.remove('done'); }, 1400);
+    }).catch(function(){
+      btn.textContent = '复制失败';
+      setTimeout(function(){ btn.textContent = old; }, 1400);
+    });
+  });
+
+  /* ---- 目录高亮 ---- */
+  var links = $$('.nav a');
+  var secs = links.map(function(a){ return $(a.getAttribute('href')); }).filter(Boolean);
+  var where = $('#where');
+  var ticking = false;
+  function spy(){
+    ticking = false;
+    var cur = secs[0];
+    var y = window.scrollY + 150;
+    secs.forEach(function(s){ if(s.offsetTop <= y) cur = s; });
+    links.forEach(function(a){
+      a.classList.toggle('active', a.getAttribute('href') === '#' + cur.id);
+    });
+    if(where){
+      var h = cur.querySelector('h2');
+      where.textContent = cur.id === 'overview' ? '速览' : (h ? h.textContent : '');
+    }
+  }
+  window.addEventListener('scroll', function(){
+    if(!ticking){ ticking = true; requestAnimationFrame(spy); }
+  }, {passive:true});
+  spy();
+
+  /* ---- 出现动画 ---- */
+  if('IntersectionObserver' in window){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if(en.isIntersecting){ en.target.classList.add('in'); io.unobserve(en.target); }
+      });
+    }, {rootMargin:'0px 0px -6% 0px', threshold:0.06});
+    $$('.reveal').forEach(function(el){ io.observe(el); });
+  }else{
+    $$('.reveal').forEach(function(el){ el.classList.add('in'); });
+  }
+
+  /* ---- 搜索 / 筛选 ---- */
+  var search = $('#search');
+  var toast = $('#toast');
+  var toastText = $('#toastText');
+  var toastClear = $('#toastClear');
+  var empty = $('#faqEmpty');
+  var faqItems = $$('.faq');
+  var decRows = $$('#decBody tr');
+  var rows = $$('.table-wrap tbody tr');
+  var nodes = faqItems.concat(rows.filter(function(r){ return faqItems.indexOf(r) === -1; }));
+  var faqGroup = 'all', decKind = 'all';
+
+  function apply(){
+    var q = (search && search.value || '').trim().toLowerCase();
+    var visibleFaq = 0, visibleDec = 0, visibleRows = 0;
+
+    nodes.forEach(function(el){
+      var hay = (el.getAttribute('data-search') || '') + ' ' + (el.textContent || '');
+      var ok = !q || hay.toLowerCase().indexOf(q) !== -1;
+      if(el.classList.contains('faq')){
+        if(faqGroup !== 'all') ok = ok && el.getAttribute('data-group') === faqGroup;
+      }else if(el.parentElement && el.parentElement.id === 'decBody'){
+        if(decKind !== 'all') ok = ok && el.getAttribute('data-kind') === decKind;
+      }
+      el.classList.toggle('is-hidden', !ok);
+      if(ok){
+        if(el.classList.contains('faq')) visibleFaq++;
+        else if(el.parentElement.id === 'decBody') visibleDec++;
+        else visibleRows++;
+      }
+    });
+
+    $$('.faq-group').forEach(function(g){
+      var any = $$('.faq', g).some(function(d){ return !d.classList.contains('is-hidden'); });
+      g.classList.toggle('is-hidden', !any);
+    });
+    if(empty) empty.hidden = (visibleFaq + visibleDec + visibleRows) > 0;
+
+    if(q.length >= 2){
+      faqItems.forEach(function(d){
+        if(!d.classList.contains('is-hidden') && !d.open){
+          d.open = true; d.setAttribute('data-auto', '1');
+        }
+      });
+    }else{
+      faqItems.forEach(function(d){
+        if(d.getAttribute('data-auto') === '1'){ d.open = false; d.removeAttribute('data-auto'); }
+      });
+    }
+
+    var active = !!q || faqGroup !== 'all' || decKind !== 'all';
+    if(active && toast && toastText){
+      var label = q ? ((visibleFaq + visibleDec + visibleRows) + ' 条匹配')
+                  : (faqGroup !== 'all' ? (visibleFaq + ' 个问题') : (visibleDec + ' 条决策'));
+      toastText.textContent = label;
+      toast.hidden = false;
+    }else if(toast){
+      toast.hidden = true;
+    }
+  }
+
+  if(search){
+    search.addEventListener('input', apply);
+    document.addEventListener('keydown', function(ev){
+      var tag = (ev.target.tagName || '').toLowerCase();
+      if(ev.key === '/' && tag !== 'input' && tag !== 'textarea' && !ev.metaKey && !ev.ctrlKey){
+        ev.preventDefault(); search.focus(); search.select();
+      }
+      if(ev.key === 'Escape' && (document.activeElement === search || search.value)){
+        search.value = ''; apply(); search.blur();
+      }
+    });
+  }
+
+  function clearAll(){
+    if(search) search.value = '';
+    faqGroup = 'all'; decKind = 'all';
+    $$('#faqFilter .fchip').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-group') === 'all'); });
+    $$('#decFilter .fchip').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-kind') === 'all'); });
+    apply();
+  }
+  if(toastClear) toastClear.addEventListener('click', clearAll);
+
+  $$('#faqFilter .fchip').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      faqGroup = btn.getAttribute('data-group');
+      $$('#faqFilter .fchip').forEach(function(b){ b.classList.toggle('on', b === btn); });
+      apply();
+    });
+  });
+  $$('#decFilter .fchip').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      decKind = btn.getAttribute('data-kind');
+      $$('#decFilter .fchip').forEach(function(b){ b.classList.toggle('on', b === btn); });
+      apply();
+    });
+  });
+
+  /* ---- 打印 ---- */
+  var printBtn = $('#print');
+  var opened = [];
+  if(printBtn) printBtn.addEventListener('click', function(){ window.print(); });
+  window.addEventListener('beforeprint', function(){
+    opened = $$('details:not([open])');
+    opened.forEach(function(d){ d.open = true; });
+  });
+  window.addEventListener('afterprint', function(){
+    opened.forEach(function(d){ d.open = false; });
+    opened = [];
+  });
+})();
+</script>
+</body>
+</html>

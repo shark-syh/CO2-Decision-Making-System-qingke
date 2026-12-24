@@ -66,7 +66,6 @@ $env:VENT_AI_MODEL = "deepseek-chat"                    # 可选
 ## 6. 用法
 
 ```powershell
-cd vent
 .\.venv\Scripts\activate
 
 # 先看会发什么（不联网、不需要 key）
@@ -91,7 +90,7 @@ python tools\ai.py check --json out\good_24h.json --text out\good_24h.summary.md
 
 - 生成的文件自带两行声明：来源 JSON、生成命令、数字核对结论；
 - 申报材料里建议写一句："本文文字由 AI 辅助整理，数据采集、计算与结论由作者完成，
-  文中数字可用 `vent/tools/analyze.py` 与 `vent/tools/ai.py check` 复现核对"；
+  文中数字可用 `tools/analyze.py` 与 `tools/ai.py check` 复现核对"；
 - 评委若问"这是不是 AI 写的"，可当场跑 `analyze.py` 复现数字、跑 `check` 复现核对——
   这比辩解有用；
 - **AI 不得代写研究结论、实验设计、查新结论**；也不得生成"我们做了三组对照实验"这类
